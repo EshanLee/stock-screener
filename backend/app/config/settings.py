@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     # API Keys
+    # FinMind (TW quarterly financial history). Free tier: 600 requests/hour with a
+    # registered token; per-stock queries only. Non-commercial use, credit "FinMind".
+    finmind_api_token: str = ""
     opendart_api_key: str = ""  # Korea FSS OpenDART enrichment (optional but required for full KR launch)
     zai_api_key: str = ""  # For Z.AI GLM models via OpenAI-compatible endpoint
     zai_api_keys: str = ""  # For Z.AI GLM models (multiple keys, comma-separated)

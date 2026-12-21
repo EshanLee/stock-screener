@@ -31,9 +31,9 @@ from .universe_classification import (
 from ..config import settings
 from .errors import CacheRefreshError
 from .official_fundamentals_overlay import (
+    apply_official_overlay,
     apply_official_provenance,
-    apply_official_valuation,
-    load_official_valuations,
+    load_official_overlays,
 )
 from .fundamentals_completeness import (
     compute_completeness_score,
@@ -653,13 +653,14 @@ class FundamentalsCacheService:
         data: Dict,
         market: Optional[str],
         fallback: Optional[UniverseRowFacts] = None,
-        official_valuations: Optional[Dict[str, Any]] = None,
+        official_overlays: Optional[Dict[str, Any]] = None,
     ) -> tuple[Dict, Optional[str]]:
         """Normalize a copy of ``data`` and attach the derived metadata both stores carry.
 
-        TW payloads take the exchange's latest P/E, P/B and dividend yield
-        (``official_fundamentals_overlay``); ``official_valuations`` is a
-        prefetched ``{symbol: valuation}`` map, else one is read for the symbol.
+        TW payloads take the exchange's latest P/E, P/B and dividend yield and
+        the FinMind-derived growth fields (``official_fundamentals_overlay``);
+        ``official_overlays`` is a prefetched ``{symbol: overlay}`` map, else
+        one is read for the symbol.
 
         Returns the prepared payload and its resolved market.
         """
@@ -670,9 +671,9 @@ class FundamentalsCacheService:
         resolved_market = row_facts.market or market
         overlaid = False
         if str(resolved_market or "").upper() == "TW":
-            if official_valuations is None:
-                official_valuations = load_official_valuations(self._session_factory, [symbol])
-            overlaid = apply_official_valuation(prepared, official_valuations.get(symbol))
+            if official_overlays is None:
+                official_overlays = load_official_overlays(self._session_factory, [symbol])
+            overlaid = apply_official_overlay(prepared, official_overlays.get(symbol))
         market = self._enrich_with_quality_metadata(symbol, prepared, row_facts.market)
         if overlaid:
             apply_official_provenance(prepared)
@@ -1390,7 +1391,7 @@ class FundamentalsCacheService:
                     row.symbol: row
                     for row in db.query(StockFundamental).filter(StockFundamental.symbol.in_(chunk))
                 }
-                official = load_official_valuations(
+                official = load_official_overlays(
                     self._session_factory,
                     [s for s in chunk if s in universe and str(universe[s].market or "").upper() == "TW"],
                 )
@@ -1406,7 +1407,7 @@ class FundamentalsCacheService:
                     try:
                         prepared[symbol] = self._prepare_for_storage(
                             symbol, items[symbol], markets.get(symbol), fallback=facts,
-                            official_valuations=official,
+                            official_overlays=official,
                         )
                     except Exception as exc:
                         logger.warning(f"Not storing {symbol} fundamentals: {exc}", exc_info=True)

@@ -554,6 +554,7 @@ celery_app.conf.task_routes[
 for _tw_official_task in (
     'app.tasks.tw_official_tasks.reconcile_tw_official_prices',
     'app.tasks.tw_official_tasks.refresh_tw_official_fundamentals',
+    'app.tasks.tw_official_tasks.backfill_tw_finmind_financials',
 ):
     celery_app.conf.task_routes[_tw_official_task] = {
         'queue': data_fetch_queue_for_market('TW')
@@ -665,6 +666,17 @@ def _build_cache_warmup_beat_schedule(enabled_markets: list[str]) -> dict:
                     'task': 'app.tasks.tw_official_tasks.refresh_tw_official_fundamentals',
                     'schedule': crontab(hour=_hour, minute=45, day_of_week=_days),
                     'options': {'queue': _qname, 'expires': 3 * 60 * 60},
+                    'kwargs': {'market': _market},
+                }
+
+            # FinMind answers per stock only: small batches every ten
+            # minutes backfill and then keep up single-quarter history.
+            # Without a token the entry is left out, so nothing queues.
+            if (settings.finmind_api_token or "").strip():
+                beat_schedule['tw-finmind-financials-backfill'] = {
+                    'task': 'app.tasks.tw_official_tasks.backfill_tw_finmind_financials',
+                    'schedule': crontab(minute='5-59/10'),
+                    'options': {'queue': _qname, 'expires': 9 * 60},
                     'kwargs': {'market': _market},
                 }
 

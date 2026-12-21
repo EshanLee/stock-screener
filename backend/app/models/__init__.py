@@ -56,9 +56,11 @@ from .fx_rate import FXRate
 from .factor_return import FactorReturn
 from .tw_official_price_reconciliation import TwOfficialPriceReconciliation
 from .tw_official_fundamentals import (
+    TwDerivedGrowth,
     TwOfficialMonthlyRevenue,
     TwOfficialQuarterlyFinancial,
     TwOfficialValuation,
+    TwProviderFetchState,
 )
 from .app_settings import AppSetting
 from .ui_view_snapshot import UIViewSnapshot, UIViewSnapshotPointer
@@ -340,6 +342,8 @@ __all__ = [
     "TwOfficialMonthlyRevenue",
     "TwOfficialQuarterlyFinancial",
     "TwOfficialValuation",
+    "TwDerivedGrowth",
+    "TwProviderFetchState",
     # App Settings
     "AppSetting",
     # UI View Snapshots

@@ -252,7 +252,7 @@ def test_lookup_error_stores_provider_values():
         def close(self):
             pass
 
-    assert overlay.load_official_valuations(Broken, ["2330.TW"]) == {}
+    assert overlay.load_official_overlays(Broken, ["2330.TW"]) == {}
 
 
 def test_migration_matches_models_and_downgrades():

@@ -8,6 +8,7 @@ in New Taiwan dollars (the exchanges publish thousands; the importer scales).
 from sqlalchemy import BigInteger, Column, Date, DateTime, Float, Integer, String
 
 from ..database import Base
+from .types import JsonColumn
 
 
 class TwOfficialValuation(Base):
@@ -69,3 +70,34 @@ class TwOfficialQuarterlyFinancial(Base):
     eps_basic = Column(Float)
     published_date = Column(Date)
     fetched_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class TwProviderFetchState(Base):
+    """When each symbol's per-stock provider dataset was last fetched, and how it went."""
+
+    __tablename__ = "tw_provider_fetch_states"
+
+    symbol = Column(String(20), primary_key=True)
+    dataset = Column(String(64), primary_key=True)  # e.g. "finmind_financial_statements"
+    last_attempt_at = Column(DateTime(timezone=True), nullable=False)
+    last_success_at = Column(DateTime(timezone=True))
+    last_status = Column(String(32), nullable=False)  # ok | empty | error
+    last_error = Column(String(500))
+    latest_period = Column(Date)  # newest period end the provider returned
+
+
+class TwDerivedGrowth(Base):
+    """Growth and EPS-rating fields derived from single-quarter history.
+
+    ``metrics`` holds payload field names (``eps_growth_qq``, ``sales_growth_yy``,
+    ``eps_raw_score``, ``eps_rating``...) exactly as fundamentals payloads carry
+    them, so the fundamentals overlay can copy them as they are.
+    """
+
+    __tablename__ = "tw_derived_growth"
+
+    symbol = Column(String(20), primary_key=True)
+    source = Column(String(32), nullable=False)
+    quarter_end = Column(Date, nullable=False)
+    metrics = Column(JsonColumn, nullable=False)
+    computed_at = Column(DateTime(timezone=True), nullable=False)

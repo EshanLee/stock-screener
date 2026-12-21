@@ -12,6 +12,8 @@ from app.services.tw_official_openapi_client import (
     OfficialApiError,
     get_tw_official_openapi_client,
 )
+from app.services.finmind_client import FinMindError, get_finmind_client
+from app.services.tw_finmind_growth_service import TwFinMindGrowthService
 from app.services.tw_official_fundamentals_service import (
     TwOfficialFundamentalsService,
     refresh_all,
@@ -103,3 +105,52 @@ def refresh_tw_official_fundamentals(self, market: str = "TW") -> dict:
     if failed:
         raise OfficialApiError(f"TW official fundamentals fetch failed: {failed}")
     return {"status": "ok", "results": summaries, "valuations_changed": len(changed)}
+
+
+FINMIND_TASK_NAME = "app.tasks.tw_official_tasks.backfill_tw_finmind_financials"
+# Our own ceiling under FinMind's 600 requests/hour, leaving room for manual use.
+FINMIND_HOURLY_BUDGET = 500
+FINMIND_REQUESTS_PER_RUN = 50
+
+
+@serialized_data_fetch_task(
+    celery_app,
+    "backfill_tw_finmind_financials",
+    name=FINMIND_TASK_NAME,
+    soft_time_limit=600,
+)
+def backfill_tw_finmind_financials(
+    self,
+    market: str = "TW",
+    max_requests: int = FINMIND_REQUESTS_PER_RUN,
+) -> dict:
+    """Fetch a batch of TW single-quarter histories from FinMind and refresh growth fields.
+
+    Runs every ten minutes with a small batch, so the shared data-fetch
+    worker is never held long. The account's hourly count is read first and
+    the batch shrinks to stay under ``FINMIND_HOURLY_BUDGET``.
+    """
+    if str(market).upper() != "TW":
+        raise ValueError(f"FinMind backfill only supports market TW, got {market!r}")
+    client = get_finmind_client()
+    if client is None:
+        return {"status": "skipped", "reason_codes": ["finmind_token_missing"]}
+    try:
+        used, limit = client.usage()
+    except FinMindError as exc:
+        logger.warning("FinMind usage check failed; skipping this run: %s", exc)
+        return {"status": "skipped", "reason_codes": ["finmind_usage_unavailable"]}
+    budget = min(int(max_requests), FINMIND_HOURLY_BUDGET - used, limit - used)
+    if budget <= 0:
+        return {"status": "skipped", "reason_codes": ["finmind_hourly_budget_used"],
+                "used": used, "limit": limit}
+    db = SessionLocal()
+    try:
+        result = TwFinMindGrowthService(client).run(db, budget)
+    finally:
+        db.close()
+    if result.changed_symbols:
+        get_fundamentals_cache().invalidate_symbols(result.changed_symbols, market="TW")
+    summary = {**result.summary(), "used_before": used, "limit": limit, "budget": budget}
+    logger.info("FinMind TW backfill %s", summary)
+    return summary
