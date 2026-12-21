@@ -12,12 +12,20 @@ from app.services.tw_official_openapi_client import (
     OfficialApiError,
     get_tw_official_openapi_client,
 )
+from app.services.tw_official_fundamentals_service import (
+    TwOfficialFundamentalsService,
+    refresh_all,
+)
 from app.services.tw_official_price_reconciliation_service import (
     STATUS_APPLIED,
     TwOfficialPriceReconciliationService,
 )
 from app.tasks.data_fetch_lock import serialized_data_fetch_task
-from app.wiring.bootstrap import get_market_calendar_service, get_price_cache
+from app.wiring.bootstrap import (
+    get_fundamentals_cache,
+    get_market_calendar_service,
+    get_price_cache,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -65,3 +73,33 @@ def reconcile_tw_official_prices(self, market: str = "TW", force: bool = False) 
     if failed:
         raise OfficialApiError(f"TW official reconciliation fetch failed for {failed}: {results}")
     return {"status": "ok", "results": results}
+
+
+FUNDAMENTALS_TASK_NAME = "app.tasks.tw_official_tasks.refresh_tw_official_fundamentals"
+
+
+@serialized_data_fetch_task(
+    celery_app,
+    "refresh_tw_official_fundamentals",
+    name=FUNDAMENTALS_TASK_NAME,
+    soft_time_limit=900,
+)
+def refresh_tw_official_fundamentals(self, market: str = "TW") -> dict:
+    """Import TWSE / TPEx valuations, monthly revenue and quarterly figures.
+
+    Each dataset commits on its own; a failed fetch is reported and the task
+    fails after the rest ran, so the next scheduled run retries it. Symbols
+    whose stored valuation changed have their cached payloads dropped.
+    """
+    if str(market).upper() != "TW":
+        raise ValueError(f"TW official fundamentals only support market TW, got {market!r}")
+    summaries, changed = refresh_all(
+        SessionLocal, TwOfficialFundamentalsService(get_tw_official_openapi_client())
+    )
+    if changed:
+        get_fundamentals_cache().invalidate_symbols(changed, market="TW")
+    logger.info("TW official fundamentals %s; %d valuations changed", summaries, len(changed))
+    failed = {source: s["errors"] for source, s in summaries.items() if s["errors"]}
+    if failed:
+        raise OfficialApiError(f"TW official fundamentals fetch failed: {failed}")
+    return {"status": "ok", "results": summaries, "valuations_changed": len(changed)}

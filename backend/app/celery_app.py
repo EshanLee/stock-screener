@@ -551,9 +551,13 @@ celery_app.conf.task_routes[
 celery_app.conf.task_routes[
     'app.tasks.factor_returns_tasks.refresh_factor_returns'
 ] = {'queue': SHARED_DATA_FETCH_QUEUE}
-celery_app.conf.task_routes[
-    'app.tasks.tw_official_tasks.reconcile_tw_official_prices'
-] = {'queue': data_fetch_queue_for_market('TW')}
+for _tw_official_task in (
+    'app.tasks.tw_official_tasks.reconcile_tw_official_prices',
+    'app.tasks.tw_official_tasks.refresh_tw_official_fundamentals',
+):
+    celery_app.conf.task_routes[_tw_official_task] = {
+        'queue': data_fetch_queue_for_market('TW')
+    }
 celery_app.conf.task_routes.update({
     task_name: {'queue': market_jobs_queue_for_market("US")}
     for task_name in _MARKET_JOB_TASKS
@@ -651,6 +655,15 @@ def _build_cache_warmup_beat_schedule(enabled_markets: list[str]) -> dict:
                 beat_schedule[_entry] = {
                     'task': 'app.tasks.tw_official_tasks.reconcile_tw_official_prices',
                     'schedule': crontab(hour=_hour, minute=30, day_of_week=_days),
+                    'options': {'queue': _qname, 'expires': 3 * 60 * 60},
+                    'kwargs': {'market': _market},
+                }
+                # Valuations follow the same publication times; monthly
+                # revenue and quarterly reports land on any day, so the
+                # fundamentals import runs after each reconciliation.
+                beat_schedule[_entry.replace('price-reconcile', 'fundamentals')] = {
+                    'task': 'app.tasks.tw_official_tasks.refresh_tw_official_fundamentals',
+                    'schedule': crontab(hour=_hour, minute=45, day_of_week=_days),
                     'options': {'queue': _qname, 'expires': 3 * 60 * 60},
                     'kwargs': {'market': _market},
                 }

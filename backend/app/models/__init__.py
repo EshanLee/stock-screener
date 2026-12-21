@@ -55,6 +55,11 @@ from .institutional_ownership import InstitutionalOwnershipHistory
 from .fx_rate import FXRate
 from .factor_return import FactorReturn
 from .tw_official_price_reconciliation import TwOfficialPriceReconciliation
+from .tw_official_fundamentals import (
+    TwOfficialMonthlyRevenue,
+    TwOfficialQuarterlyFinancial,
+    TwOfficialValuation,
+)
 from .app_settings import AppSetting
 from .ui_view_snapshot import UIViewSnapshot, UIViewSnapshotPointer
 from app.infra.db.models.feature_store import (
@@ -332,6 +337,9 @@ __all__ = [
     "FXRate",
     "FactorReturn",
     "TwOfficialPriceReconciliation",
+    "TwOfficialMonthlyRevenue",
+    "TwOfficialQuarterlyFinancial",
+    "TwOfficialValuation",
     # App Settings
     "AppSetting",
     # UI View Snapshots

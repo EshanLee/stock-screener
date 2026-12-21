@@ -30,6 +30,11 @@ from .universe_classification import (
 )
 from ..config import settings
 from .errors import CacheRefreshError
+from .official_fundamentals_overlay import (
+    apply_official_provenance,
+    apply_official_valuation,
+    load_official_valuations,
+)
 from .fundamentals_completeness import (
     compute_completeness_score,
     derive_field_provenance,
@@ -648,8 +653,13 @@ class FundamentalsCacheService:
         data: Dict,
         market: Optional[str],
         fallback: Optional[UniverseRowFacts] = None,
+        official_valuations: Optional[Dict[str, Any]] = None,
     ) -> tuple[Dict, Optional[str]]:
         """Normalize a copy of ``data`` and attach the derived metadata both stores carry.
+
+        TW payloads take the exchange's latest P/E, P/B and dividend yield
+        (``official_fundamentals_overlay``); ``official_valuations`` is a
+        prefetched ``{symbol: valuation}`` map, else one is read for the symbol.
 
         Returns the prepared payload and its resolved market.
         """
@@ -657,7 +667,15 @@ class FundamentalsCacheService:
         row_facts = self._row_facts_resolver.resolve_for_payload(
             symbol, prepared, market=market, fallback=fallback
         )
+        resolved_market = row_facts.market or market
+        overlaid = False
+        if str(resolved_market or "").upper() == "TW":
+            if official_valuations is None:
+                official_valuations = load_official_valuations(self._session_factory, [symbol])
+            overlaid = apply_official_valuation(prepared, official_valuations.get(symbol))
         market = self._enrich_with_quality_metadata(symbol, prepared, row_facts.market)
+        if overlaid:
+            apply_official_provenance(prepared)
         self._enrich_with_fx_normalization(prepared, row_facts.currency, market=market)
         return prepared, market
 
@@ -935,6 +953,7 @@ class FundamentalsCacheService:
                 )
                 if data.get("description_finviz"):
                     data["description"] = data["description_finviz"]
+                apply_official_provenance(data)
 
         # Prefer pre-computed values from the dict (attached by
         # ``_enrich_with_quality_metadata`` on the write path); only
@@ -1371,6 +1390,10 @@ class FundamentalsCacheService:
                     row.symbol: row
                     for row in db.query(StockFundamental).filter(StockFundamental.symbol.in_(chunk))
                 }
+                official = load_official_valuations(
+                    self._session_factory,
+                    [s for s in chunk if s in universe and str(universe[s].market or "").upper() == "TW"],
+                )
                 # Prepare every symbol before writing any, so a failed chunk
                 # can retry all of them.
                 for symbol in chunk:
@@ -1382,7 +1405,8 @@ class FundamentalsCacheService:
                     facts_by_symbol[symbol] = facts
                     try:
                         prepared[symbol] = self._prepare_for_storage(
-                            symbol, items[symbol], markets.get(symbol), fallback=facts
+                            symbol, items[symbol], markets.get(symbol), fallback=facts,
+                            official_valuations=official,
                         )
                     except Exception as exc:
                         logger.warning(f"Not storing {symbol} fundamentals: {exc}", exc_info=True)
@@ -1486,6 +1510,29 @@ class FundamentalsCacheService:
 
         except Exception as e:
             logger.error(f"Error invalidating cache for {symbol}: {e}", exc_info=True)
+
+    def invalidate_symbols(self, symbols: list[str], market: str | None = None) -> int:
+        """Delete the cached payloads of ``symbols``; readers reload them from the database.
+
+        Returns how many keys were sent; a Redis error is logged and stops the
+        remaining chunks (the payloads then expire with their TTL).
+        """
+        if not self._redis_client or not symbols:
+            return 0
+        sent = 0
+        try:
+            for start in range(0, len(symbols), 500):
+                chunk = symbols[start:start + 500]
+                self._redis_client.delete(
+                    *[self._redis_data_key(symbol, market=market) for symbol in chunk]
+                )
+                sent += len(chunk)
+        except Exception as exc:
+            logger.error(
+                "Invalidated %d of %d fundamentals payloads before a Redis error: %s",
+                sent, len(symbols), exc,
+            )
+        return sent
 
     def get_cache_stats(self, symbol: str, market: str | None = None) -> Dict:
         """

@@ -146,6 +146,20 @@ class ReconciliationResult:
         }
 
 
+def tw_universe_by_code(db: Session, suffix: str) -> dict[str, str]:
+    """Active TW symbols on one exchange (``.TW`` or ``.TWO``), by local code."""
+    rows = db.query(StockUniverse.symbol).filter(
+        StockUniverse.market == MARKET,
+        StockUniverse.active_filter(),
+    )
+    by_code: dict[str, str] = {}
+    for (symbol,) in rows:
+        code, dot, symbol_suffix = str(symbol).rpartition(".")
+        if dot and f".{symbol_suffix}" == suffix and code:
+            by_code[code] = symbol
+    return by_code
+
+
 def official_bar(row: Mapping[str, Any], dataset: OfficialPriceDataset) -> OfficialBar | str:
     """The row's bar, or why it cannot be used (no trade, bad OHLC)."""
     open_ = parse_number(row.get(dataset.open_field))
@@ -240,19 +254,6 @@ class TwOfficialPriceReconciliationService:
             raise
         return result
 
-    def _universe(self, db: Session, suffix: str) -> dict[str, str]:
-        """Active TW symbols on this exchange, by local code."""
-        rows = db.query(StockUniverse.symbol).filter(
-            StockUniverse.market == MARKET,
-            StockUniverse.active_filter(),
-        )
-        by_code: dict[str, str] = {}
-        for (symbol,) in rows:
-            code, dot, symbol_suffix = str(symbol).rpartition(".")
-            if dot and f".{symbol_suffix}" == suffix and code:
-                by_code[code] = symbol
-        return by_code
-
     def _apply(
         self,
         db: Session,
@@ -265,7 +266,7 @@ class TwOfficialPriceReconciliationService:
             "price": [], "volume": [], "inserted": [], "invalid": [],
             "missing_official": [], "basis_mismatch": [],
         }
-        universe = self._universe(db, dataset.suffix)
+        universe = tw_universe_by_code(db, dataset.suffix)
         result.universe_symbols = len(universe)
         official: dict[str, OfficialBar | str] = {}
         for row in fetched.rows:
