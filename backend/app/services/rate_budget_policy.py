@@ -61,6 +61,10 @@ class RateBudgetPolicy:
         # Verified issuer investor-relations/product pages fetched by
         # company-exposure research: one request per second, shared.
         "issuer_web": 1.0,
+        # TWSE / TPEx official OpenAPI: one request returns a whole-market
+        # dataset, so a slow cadence costs nothing and stays polite.
+        "twse_openapi": 2.0,
+        "tpex_openapi": 2.0,
     }
 
     # Per-market batch sizes. Keep the defaults uniform unless operators
