@@ -20,6 +20,11 @@ class StockPrice(Base):
     volume = Column(BigInteger)
     adj_close = Column(Float)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # Who supplied the bar. NULL is the default provider path (Yahoo, a data
+    # bundle); an official source (``stock_price_persistence.OFFICIAL_PRICE_SOURCES``)
+    # marks a bar reconciled against the exchange, which routine refetches
+    # must not overwrite.
+    source = Column(String(32), nullable=True)
 
 
 class StockFundamental(Base):

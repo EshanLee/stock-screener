@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from datetime import date
 from typing import Any, Mapping, Sequence
@@ -13,7 +14,19 @@ from app.services.price_row_normalization import finite_ohlc_values
 from app.services.price_value_policy import is_usable_adjusted_close
 
 
+logger = logging.getLogger(__name__)
+
 _SYMBOL_QUERY_CHUNK = 500
+
+# ``StockPrice.source`` values of bars reconciled against an exchange's own
+# published close. Routine refetches (the latest-row update, the same-basis
+# heal) never overwrite them; a full-history replacement (back-adjusted
+# history after a split) deletes and reinserts the rows, which resets them.
+OFFICIAL_PRICE_SOURCES = frozenset({"twse_openapi", "tpex_openapi"})
+
+
+def is_official_price_source(source: object) -> bool:
+    return isinstance(source, str) and source in OFFICIAL_PRICE_SOURCES
 
 
 def persist_stock_price_mappings(
@@ -53,7 +66,7 @@ def persist_stock_price_mappings(
     max_date = max(all_dates)
     existing_pairs: dict[
         tuple[str, date],
-        tuple[object, object, object, object, object, object],
+        tuple[object, object, object, object, object, object, object],
     ] = {}
     for chunk_start in range(0, len(symbols), _SYMBOL_QUERY_CHUNK):
         chunk_symbols = symbols[chunk_start:chunk_start + _SYMBOL_QUERY_CHUNK]
@@ -67,6 +80,7 @@ def persist_stock_price_mappings(
                 StockPrice.low,
                 StockPrice.close,
                 StockPrice.volume,
+                StockPrice.source,
             )
             .filter(
                 StockPrice.symbol.in_(chunk_symbols),
@@ -84,6 +98,7 @@ def persist_stock_price_mappings(
             low,
             close,
             volume,
+            source,
         ) in rows:
             target_dates = symbol_dates.get(record_symbol)
             if target_dates and record_date in target_dates:
@@ -94,10 +109,12 @@ def persist_stock_price_mappings(
                     low,
                     close,
                     volume,
+                    source,
                 )
 
     rows_to_insert: list[dict[str, Any]] = []
     rows_to_update: list[dict[str, Any]] = []
+    protected = 0
     for symbol, price_rows in normalized_rows.items():
         for price_row in price_rows:
             row_date = price_row["date"]
@@ -106,7 +123,12 @@ def persist_stock_price_mappings(
                 rows_to_insert.append(price_row)
                 continue
 
-            existing_adj_close, open_, high, low, close, volume = existing
+            existing_adj_close, open_, high, low, close, volume, source = existing
+            if is_official_price_source(source) and not is_official_price_source(
+                price_row.get("source")
+            ):
+                protected += 1
+                continue
             if (
                 row_date == latest_dates.get(symbol)
                 or not is_usable_adjusted_close(existing_adj_close)
@@ -129,6 +151,8 @@ def persist_stock_price_mappings(
             rows_to_update[chunk_start:chunk_start + chunk_size],
         )
     db.flush()
+    if protected:
+        logger.info("Kept %d official price bars a refetch would have overwritten", protected)
     return {"inserted": len(rows_to_insert), "updated": len(rows_to_update)}
 
 

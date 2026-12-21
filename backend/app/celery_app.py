@@ -93,6 +93,7 @@ _TASK_MODULES = [
     'app.tasks.static_export_tasks',  # Scheduled static-data bundle export
     'app.tasks.task_history_tasks',  # Closes runs no task signal reported
     'app.tasks.factor_returns_tasks',  # Weekly Ken French factor download
+    'app.tasks.tw_official_tasks',  # TWSE/TPEx official price reconciliation
     'app.tasks.feature_run_retention_tasks',  # Weekly feature run cleanup and compaction
     'app.tasks.social_run_retention_tasks',  # Weekly failed social run cleanup
     'app.interfaces.tasks.feature_store_tasks',  # Daily feature snapshot
@@ -131,6 +132,7 @@ _TASK_PROFILES = {
         'app.tasks.daily_market_pipeline_tasks',
         'app.tasks.theme_intelligence_tasks',
         'app.tasks.factor_returns_tasks',
+        'app.tasks.tw_official_tasks',
         'app.interfaces.tasks.options_analytics_tasks',
         'app.interfaces.tasks.cot_tasks',
     ],
@@ -549,6 +551,9 @@ celery_app.conf.task_routes[
 celery_app.conf.task_routes[
     'app.tasks.factor_returns_tasks.refresh_factor_returns'
 ] = {'queue': SHARED_DATA_FETCH_QUEUE}
+celery_app.conf.task_routes[
+    'app.tasks.tw_official_tasks.reconcile_tw_official_prices'
+] = {'queue': data_fetch_queue_for_market('TW')}
 celery_app.conf.task_routes.update({
     task_name: {'queue': market_jobs_queue_for_market("US")}
     for task_name in _MARKET_JOB_TASKS
@@ -631,6 +636,24 @@ def _build_cache_warmup_beat_schedule(enabled_markets: list[str]) -> dict:
             'options': {'queue': market_jobs_queue_for_market(_market), 'expires': 55 * 60},
             'kwargs': {'market': _market},
         }
+
+        if _market == "TW":
+            # TPEx posts its session around 16:00 Taipei and TWSE has posted
+            # the previous one around 05:20 the next morning, so one run each
+            # side of that picks up both (Beat runs in America/New_York:
+            # 04:30 ET is 17:30 Taipei, 19:30 ET is 08:30, an hour earlier
+            # in daylight time). Each run handles whatever completed session
+            # each dataset holds and skips one it already reconciled.
+            for _entry, (_hour, _days) in {
+                'tw-official-price-reconcile-evening': (4, '1-5'),
+                'tw-official-price-reconcile-morning': (19, '0-4'),
+            }.items():
+                beat_schedule[_entry] = {
+                    'task': 'app.tasks.tw_official_tasks.reconcile_tw_official_prices',
+                    'schedule': crontab(hour=_hour, minute=30, day_of_week=_days),
+                    'options': {'queue': _qname, 'expires': 3 * 60 * 60},
+                    'kwargs': {'market': _market},
+                }
 
         # Weekly full refresh (market-local, Sunday morning).
         beat_schedule[f'weekly-full-refresh-{_m_lower}'] = {

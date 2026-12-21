@@ -60,7 +60,8 @@ from .price_row_normalization import (
     stock_price_frames_by_symbol,
     stock_price_row_from_ohlcv,
 )
-from .stock_price_persistence import persist_stock_price_mappings
+from .official_price_overlay import overlay_official_bars
+from .stock_price_persistence import is_official_price_source, persist_stock_price_mappings
 from .redis_pool import get_redis_client, get_bulk_redis_client, is_redis_enabled
 
 if TYPE_CHECKING:
@@ -1456,6 +1457,8 @@ class PriceCacheService:
             data = normalize_price_frame(data)
             if data is None:
                 return False
+            if not from_database:
+                data = overlay_official_bars(self._session_factory, {symbol: data})[symbol]
             if bundle_revision is not _UNSET:
                 resolved_revision = bundle_revision
             elif stamp_fetch_metadata:
@@ -1583,6 +1586,8 @@ class PriceCacheService:
         """
         ttl = self._cache_policy.ttl_seconds("price")
         written = 0
+        if not from_database:
+            frames = overlay_official_bars(self._session_factory, frames)
         for chunk in self._pipeline_chunks(list(frames)):
             pipeline = self._redis_client.pipeline()
             queued_symbols: list[str] = []
@@ -2519,13 +2524,14 @@ class PriceCacheService:
 
             normalized_dates = [row_date for row_date, _ in rows]
             latest_row_date = max(normalized_dates)
-            existing_dates = {
-                record.date
-                for record in db.query(StockPrice.date).filter(
+            existing_sources = {
+                record.date: record.source
+                for record in db.query(StockPrice.date, StockPrice.source).filter(
                     StockPrice.symbol == symbol,
                     StockPrice.date.in_(normalized_dates),
                 ).all()
             }
+            existing_dates = set(existing_sources)
 
             rows_to_insert = []
             rows_to_update = []
@@ -2542,7 +2548,11 @@ class PriceCacheService:
                         continue
                     if row_date not in existing_dates:
                         rows_to_insert.append(price_dict)
-                    elif row_date == latest_row_date:
+                    elif row_date == latest_row_date and not is_official_price_source(
+                        existing_sources[row_date]
+                    ):
+                        # An official bar is a completed session the exchange
+                        # published; a refetch never replaces it.
                         rows_to_update.append(price_dict)
 
                 except Exception as e:
@@ -2775,6 +2785,10 @@ class PriceCacheService:
                             normalized = normalize_price_frame(data)
                             if normalized is None:
                                 continue
+                            if not from_database:
+                                normalized = overlay_official_bars(
+                                    self._session_factory, {symbol: normalized}
+                                )[symbol]
                             recent = self._recent_window(
                                 normalized,
                                 period,
@@ -3045,6 +3059,8 @@ class PriceCacheService:
         written = 0
         conflicted: list[str] = []
         queued: list[tuple[str, list[str], list[Any]]] = []
+        # The merged frames carry fetched rows over the cached ones.
+        frames = overlay_official_bars(self._session_factory, frames)
         for symbol, frame in frames.items():
             try:
                 calendar_market = calendar_markets[symbol]
