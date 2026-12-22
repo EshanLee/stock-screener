@@ -38,11 +38,13 @@ from .models import (
     FindSetupsArgs,
     GroupRankingsArgs,
     ListPresetsArgs,
+    ListStrategiesArgs,
     ListWatchlistsArgs,
     MarketCalendarStatusArgs,
     MarketOverviewArgs,
     OptionsAnalyticsArgs,
     RsLineSummaryArgs,
+    RunStrategyArgs,
     SearchStocksArgs,
     StockLookupArgs,
     StockSnapshotArgs,
@@ -50,11 +52,12 @@ from .models import (
     ThemeStateArgs,
     ToolEnvelope,
     ToolFreshness,
+    UpdateStrategyArgs,
     WatchlistAddArgs,
     WatchlistSnapshotArgs,
 )
 from .run_resolver import MarketRunUnavailable, StoredFeatureRunInvalid
-from .tools import calendar_earnings, market, screening, stock, themes, watchlists
+from .tools import calendar_earnings, market, screening, stock, strategies, themes, watchlists
 from .tools.envelope import InvalidToolArguments, ToolSourceUnavailable
 from .tools.presets import PROFILE_THRESHOLDS, profile_summary
 from .tools.projection import CANDIDATE_FIELDS, SETUP_FIELDS, candidate_record
@@ -77,7 +80,8 @@ logger = logging.getLogger(__name__)
 
 
 # MCP ToolAnnotations. Every tool reads the local database only (no open
-# world); watchlist_add is the one write, and re-adding a symbol skips it.
+# world); watchlist_add and update_strategy are the writes, each behind its
+# own setting; re-adding a symbol skips it.
 READ_ONLY_ANNOTATIONS: Mapping[str, bool] = MappingProxyType(
     {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 )
@@ -176,6 +180,37 @@ class MarketCopilotService:
                     ),
                     args_model=ListPresetsArgs,
                     handler=self._list_presets,
+                ),
+                ToolSpec(
+                    name="list_strategies",
+                    description=(
+                        "List the screening strategies (CANSLIM, Minervini, Momentum, Trend Following, "
+                        "Breakout, Volume Surge, Value, Growth and any custom ones): each condition's "
+                        "id, role (required filters; bonus and risk only annotate), enabled flag and rules."
+                    ),
+                    args_model=ListStrategiesArgs,
+                    handler=self._list_strategies,
+                ),
+                ToolSpec(
+                    name="run_strategy",
+                    description=(
+                        "Run one strategy on a market's latest published run (pass market, e.g. US or "
+                        "TW). Returns a research-priority list, not advice: each candidate's "
+                        "per-condition pass, fail or missing, bonus count, risk notes and data sources."
+                    ),
+                    args_model=RunStrategyArgs,
+                    handler=self._run_strategy,
+                ),
+                ToolSpec(
+                    name="update_strategy",
+                    description=(
+                        "Change a stored strategy: enable or disable conditions, change their role, "
+                        "match or rules by condition id, change its sort, or reset a built-in. Writes "
+                        "only when the server enables MCP strategy writes."
+                    ),
+                    args_model=UpdateStrategyArgs,
+                    handler=self._update_strategy,
+                    annotations=WRITE_ANNOTATIONS,
                 ),
                 ToolSpec(
                     name="explain_symbol",
@@ -551,6 +586,15 @@ class MarketCopilotService:
 
     def _list_presets(self, args):
         return screening.list_presets(self, args)
+
+    def _list_strategies(self, args):
+        return strategies.list_strategies(self, args)
+
+    def _run_strategy(self, args):
+        return strategies.run_strategy(self, args)
+
+    def _update_strategy(self, args):
+        return strategies.update_strategy(self, args)
 
     def _explain_symbol(self, args):
         return stock.explain_symbol(self, args)

@@ -6,7 +6,7 @@ StockScreenClaude exposes a [Model Context Protocol](https://modelcontextprotoco
 
 ## Available Tools
 
-The MCP server exposes 21 tools, 3 [resources](#resources) and 4 [prompts](#prompts):
+The MCP server exposes 24 tools, 3 [resources](#resources) and 4 [prompts](#prompts):
 
 | Tool | Description |
 |------|-------------|
@@ -21,6 +21,9 @@ The MCP server exposes 21 tools, 3 [resources](#resources) and 4 [prompts](#prom
 | `theme_state` | Inspect theme rankings, momentum, and lifecycle |
 | `task_status` | Check background job health and last execution times |
 | `watchlist_add` | Add symbols to a watchlist (requires opt-in) |
+| `list_strategies` | Stored screening strategies (eight built in, plus custom ones) with each condition's id, role, enabled flag and rules |
+| `run_strategy` | Run one strategy on a required `market`'s published run: a research-priority list, not advice, with every condition reported as pass, fail or missing; fails closed without a published run |
+| `update_strategy` | Toggle or re-threshold a strategy's conditions, change its sort, or reset a built-in (requires opt-in) |
 | `group_rankings` | IBD industry group rankings and rank movers for one market (`market`, default `US`) |
 | `search_stocks` | Active stocks matching a ticker or company-name fragment, in one market or all, ranked by match quality only |
 | `stock_lookup` | Universe facts for one symbol, optionally with score, rating, RS and stage |
@@ -34,10 +37,11 @@ The MCP server exposes 21 tools, 3 [resources](#resources) and 4 [prompts](#prom
 
 Every tool returns a structured envelope with `summary`, `facts`, `citations`, `freshness`, and `next_actions`.
 
-Every tool also publishes MCP `annotations`. The 20 read-only tools carry `readOnlyHint: true`,
-`destructiveHint: false`, `idempotentHint: true` and `openWorldHint: false`. `watchlist_add` is the
-one write: `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: true` (a symbol already
-in the watchlist is skipped) and `openWorldHint: false`. Clients can use these hints to decide which
+Every tool also publishes MCP `annotations`. The 22 read-only tools carry `readOnlyHint: true`,
+`destructiveHint: false`, `idempotentHint: true` and `openWorldHint: false`. `watchlist_add` and
+`update_strategy` are the writes: `readOnlyHint: false`, `destructiveHint: false`,
+`idempotentHint: true` (a symbol already in the watchlist is skipped; the same strategy change gives
+the same result) and `openWorldHint: false`. Clients can use these hints to decide which
 calls need confirmation. The `initialize` result's `instructions` say which tool to pick within each
 group, and its `capabilities` advertise `tools`, `resources` and `prompts`.
 
@@ -355,10 +359,11 @@ In `backend/.env`:
 ```dotenv
 MCP_SERVER_NAME=stockscreen-market-copilot
 MCP_WATCHLIST_WRITES_ENABLED=false
+MCP_STRATEGY_WRITES_ENABLED=false
 MCP_API_KEY=
 ```
 
-`MCP_WATCHLIST_WRITES_ENABLED=false` is the safe default. Enable it only if you want MCP clients to modify watchlists via `watchlist_add`. Set `MCP_API_KEY` to issue a dedicated Bearer / `x-mcp-api-key` credential for remote HTTP MCP clients without sharing `SERVER_AUTH_PASSWORD`.
+`MCP_WATCHLIST_WRITES_ENABLED=false` is the safe default. Enable it only if you want MCP clients to modify watchlists via `watchlist_add`. `MCP_STRATEGY_WRITES_ENABLED` does the same for `update_strategy`. Set `MCP_API_KEY` to issue a dedicated Bearer / `x-mcp-api-key` credential for remote HTTP MCP clients without sharing `SERVER_AUTH_PASSWORD`.
 
 ## Setup
 

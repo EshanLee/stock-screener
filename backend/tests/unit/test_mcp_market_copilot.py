@@ -72,17 +72,21 @@ def test_lists_expected_tools(read_only_service):
         "earnings_lookup",
         "rs_line_summary",
         "options_analytics",
+        "list_strategies",
+        "run_strategy",
+        "update_strategy",
     }
 
 
 def test_every_tool_publishes_its_mcp_annotations(read_only_service):
-    """Clients gate confirmation prompts on these hints: only watchlist_add may write."""
+    """Clients gate confirmation prompts on these hints: only watchlist_add and update_strategy may write."""
     read_only = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
     write = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 
     annotations = {tool["name"]: tool["annotations"] for tool in read_only_service.list_tools()}
 
     assert annotations.pop("watchlist_add") == write
+    assert annotations.pop("update_strategy") == write
     assert annotations and all(value == read_only for value in annotations.values())
 
 

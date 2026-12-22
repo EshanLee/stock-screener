@@ -41,6 +41,10 @@ breadth and task history. Every tool answers with the same envelope (`summary`, 
   `group_rankings`, `theme_state`, `task_status`.
 - Screening: `list_presets`, then `find_candidates`; `find_setups` for Setup Engine pivots,
   patterns and readiness.
+- Strategies: `list_strategies`, then `run_strategy` with a strategy key and a `market`;
+  `update_strategy` toggles or re-thresholds conditions (writes only when enabled). Required
+  conditions filter, bonus conditions only annotate, and risk conditions add risk notes. Each
+  candidate reports every condition as pass, fail or missing; missing means no data, not a fail.
 - One stock: `search_stocks` to find a ticker, then `stock_lookup`, `stock_snapshot`,
   `explain_symbol`, `earnings_lookup`, `rs_line_summary`.
 - Options: `options_analytics`.

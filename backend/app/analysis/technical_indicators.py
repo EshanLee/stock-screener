@@ -13,6 +13,11 @@ is also given in price units, as charting tools show it.
 of the typical price ((high + low + close) / 3). It approximates VWAP from
 daily bars and is not an intraday VWAP.
 
+``traded_value_20d`` is the 20-session mean of close x volume in the
+listing's own currency (USD for US, TWD for TW); compare it within a market.
+``bar_count`` is the number of daily bars the frame held, so a history
+requirement can be checked without knowing how far back the frame reaches.
+
 A frame whose last bar is a session still in progress gives indicators for
 that partial bar; scheduled feature runs read prices after the close.
 """
@@ -107,11 +112,13 @@ def compute_technical_indicators(price_data: pd.DataFrame | None) -> dict[str, o
     if not math.isfinite(price) or price <= 0:
         return {}
     bars = len(close)
-    out: dict[str, object] = {}
+    out: dict[str, object] = {"bar_count": bars}
 
+    sma_last: dict[int, float] = {}
     for window in SMA_WINDOWS:
         if bars >= window:
             sma = close.rolling(window).mean()
+            sma_last[window] = float(sma.iloc[-1])
             out[f"sma_{window}_distance"] = _pct_distance(price, _value(sma, 6))
             if window in SMA_SLOPE_WINDOWS and bars >= window + SLOPE_LOOKBACK:
                 past = float(sma.iloc[-1 - SLOPE_LOOKBACK])
@@ -119,6 +126,11 @@ def compute_technical_indicators(price_data: pd.DataFrame | None) -> dict[str, o
                     out[f"sma_{window}_slope_20d"] = round(
                         (float(sma.iloc[-1]) - past) / past * 100.0, 2
                     )
+
+    if all(window in sma_last for window in (20, 50, 200)):
+        out["sma_stack_bullish"] = bool(
+            price > sma_last[20] > sma_last[50] > sma_last[200]
+        )
 
     # EMAs need a few times their span to settle; require 2x.
     emas = {}
@@ -160,6 +172,8 @@ def compute_technical_indicators(price_data: pd.DataFrame | None) -> dict[str, o
         out["adx_14"] = _value(adx)
         out["plus_di_14"] = _value(plus_di)
         out["minus_di_14"] = _value(minus_di)
+        if out["plus_di_14"] is not None and out["minus_di_14"] is not None:
+            out["di_spread_14"] = round(out["plus_di_14"] - out["minus_di_14"], 2)
         atr_last = _value(atr, 6)
         if atr_last is not None:
             out["atr_14_pct"] = round(atr_last / price * 100.0, 2)
@@ -186,6 +200,11 @@ def compute_technical_indicators(price_data: pd.DataFrame | None) -> dict[str, o
         avg20 = float(volume.iloc[-20:].mean())
         if avg50 > 0:
             out["volume_ratio_20_50"] = round(avg20 / avg50, 2)
+
+    if bars >= 20:
+        traded = (close * volume).iloc[-20:]
+        if traded.notna().all():
+            out["traded_value_20d"] = round(float(traded.mean()), 0)
 
     for window in BREAKOUT_WINDOWS:
         if bars > window:

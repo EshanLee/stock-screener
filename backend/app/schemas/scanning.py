@@ -359,6 +359,10 @@ class ScanResultItem(BaseModel):
     obv_net_volume_20d_pct: Optional[float] = None
     vwap_20_distance: Optional[float] = None
     volume_ratio_20_50: Optional[float] = None
+    traded_value_20d: Optional[float] = None
+    bar_count: Optional[int] = None
+    di_spread_14: Optional[float] = None
+    sma_stack_bullish: Optional[bool] = None
     breakout_20d: Optional[bool] = None
     breakout_55d: Optional[bool] = None
     indicator_as_of: Optional[str] = None

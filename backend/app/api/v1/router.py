@@ -43,6 +43,7 @@ _include("validation", prefix="/validation", tags=["validation"])
 _include("strategy_profiles", prefix="/strategy-profiles", tags=["strategy-profiles"])
 _include("ticker_validation", prefix="/ticker-validation", tags=["ticker-validation"])
 _include("filter_presets", prefix="/filter-presets", tags=["filter-presets"])
+_include("screening_strategies", prefix="/strategies", tags=["strategies"])
 _include("features", prefix="/features", tags=["features"])
 _include(
     "options_analytics",

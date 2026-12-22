@@ -26,11 +26,17 @@ TECHNICAL_RANGE_FIELDS: tuple[str, ...] = (
     "adx_14",
     "plus_di_14",
     "minus_di_14",
+    "di_spread_14",
     "obv_net_volume_20d_pct",
     "vwap_20_distance",
     "volume_ratio_20_50",
+    "traded_value_20d",
+    "bar_count",
 )
-TECHNICAL_BOOLEAN_FIELDS: tuple[str, ...] = tuple(f"breakout_{w}d" for w in BREAKOUT_WINDOWS)
+TECHNICAL_BOOLEAN_FIELDS: tuple[str, ...] = (
+    *(f"breakout_{w}d" for w in BREAKOUT_WINDOWS),
+    "sma_stack_bullish",
+)
 # Date of the bar the indicators describe; shown, not filtered.
 TECHNICAL_META_FIELDS: tuple[str, ...] = ("indicator_as_of",)
 

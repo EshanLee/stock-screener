@@ -57,7 +57,9 @@ def scan_result_values(item: ScanResultItemDomain) -> dict[str, Any]:
     return values
 
 
-def _row_value(row: Mapping[str, Any], field: str) -> Any:
+def row_value(row: Mapping[str, Any], field: str) -> Any:
+    """Read a canonical filter field from a row, resolving alias fields."""
+
     if field == "listing_aware_volume":
         return math.inf if row.get("scan_mode") == "listing_only" else row.get("volume")
     if field == "price":
@@ -70,7 +72,7 @@ def _row_value(row: Mapping[str, Any], field: str) -> Any:
 def evaluate_condition(row: Mapping[str, Any], condition: FilterCondition) -> bool:
     """Evaluate one leaf using the documented missing-value policy."""
 
-    value = _row_value(row, condition.field)
+    value = row_value(row, condition.field)
     if isinstance(condition, RangeFilter):
         if value is None:
             return False
@@ -155,5 +157,6 @@ __all__ = [
     "evaluate_group",
     "matched_setup_groups",
     "require_passing_ratings",
+    "row_value",
     "scan_result_values",
 ]

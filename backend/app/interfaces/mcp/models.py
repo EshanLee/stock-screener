@@ -309,6 +309,56 @@ class ListPresetsArgs(BaseModel):
     """list_presets takes no arguments."""
 
 
+class ListStrategiesArgs(BaseModel):
+    """list_strategies takes no arguments."""
+
+
+class RunStrategyArgs(BaseModel):
+    """Arguments for run_strategy."""
+
+    strategy: str = Field(..., min_length=1, max_length=64)
+    market: str = Field(..., min_length=2, max_length=8)
+    limit: int = Field(25, ge=1, le=200)
+    include_conditions: bool = True
+
+    @field_validator("market")
+    @classmethod
+    def upper_market(cls, value: str) -> str:
+        return value.strip().upper()
+
+    @field_validator("strategy")
+    @classmethod
+    def lower_strategy(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class StrategyConditionPatch(BaseModel):
+    """One condition change, matched by id; unset fields keep their value."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(..., min_length=1, max_length=64)
+    enabled: bool | None = None
+    role: Literal["required", "bonus", "risk"] | None = None
+    match: Literal["all", "any"] | None = None
+    rules: list[dict[str, Any]] | None = Field(None, min_length=1, max_length=10)
+
+
+class UpdateStrategyArgs(BaseModel):
+    """Arguments for update_strategy."""
+
+    strategy: str = Field(..., min_length=1, max_length=64)
+    condition_patches: list[StrategyConditionPatch] = Field(default_factory=list, max_length=30)
+    sort_field: str | None = None
+    sort_order: Literal["asc", "desc"] | None = None
+    reset: bool = False
+
+    @field_validator("strategy")
+    @classmethod
+    def lower_strategy(cls, value: str) -> str:
+        return value.strip().lower()
+
+
 class ExplainSymbolArgs(BaseModel):
     """Arguments for explain_symbol."""
 

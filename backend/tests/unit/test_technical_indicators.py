@@ -139,6 +139,35 @@ def test_breakouts_compare_with_the_prior_highs_only():
     assert out["breakout_55d"] is False
 
 
+def test_stack_spread_traded_value_and_bar_count():
+    df = _frame()
+    out = compute_technical_indicators(df)
+    close, volume = df["Close"], df["Volume"]
+    price = close.iloc[-1]
+    sma = {w: close.iloc[-w:].mean() for w in (20, 50, 200)}
+
+    assert out["sma_stack_bullish"] is bool(price > sma[20] > sma[50] > sma[200])
+    assert out["di_spread_14"] == pytest.approx(out["plus_di_14"] - out["minus_di_14"], abs=0.011)
+    assert out["traded_value_20d"] == pytest.approx((close * volume).iloc[-20:].mean(), rel=1e-9, abs=1)
+    assert out["bar_count"] == 300
+
+
+def test_sma_stack_is_true_in_a_steady_uptrend_and_false_in_a_downtrend():
+    n = 260
+    rising = np.linspace(50, 150, n)
+    index = pd.bdate_range("2025-01-02", periods=n)
+
+    def frame(close):
+        return pd.DataFrame(
+            {"High": close * 1.01, "Low": close * 0.99, "Close": close, "Volume": np.full(n, 1e6)},
+            index=index,
+        )
+
+    assert compute_technical_indicators(frame(rising))["sma_stack_bullish"] is True
+    assert compute_technical_indicators(frame(rising[::-1].copy()))["sma_stack_bullish"] is False
+    assert "sma_stack_bullish" not in compute_technical_indicators(frame(rising)[-199:])
+
+
 def test_short_history_omits_what_its_windows_need():
     out = compute_technical_indicators(_frame(60))
 
@@ -147,6 +176,8 @@ def test_short_history_omits_what_its_windows_need():
     assert "sma_200_distance" not in out
     assert "sma_50_slope_20d" not in out  # needs 50 + 20 bars
     assert "breakout_55d" in out
+    assert "sma_stack_bullish" not in out
+    assert out["bar_count"] == 60
 
 
 def test_macd_needs_its_settling_history():

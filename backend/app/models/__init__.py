@@ -51,6 +51,7 @@ from .user_theme import UserTheme, UserThemeSubgroup, UserThemeStock
 from .user_watchlist import UserWatchlist, WatchlistItem
 from .ticker_validation import TickerValidationLog
 from .filter_preset import FilterPreset
+from .screening_strategy import ScreeningStrategy
 from .institutional_ownership import InstitutionalOwnershipHistory
 from .fx_rate import FXRate
 from .factor_return import FactorReturn
@@ -215,6 +216,7 @@ from .company_exposure import (
 )
 
 __all__ = [
+    "ScreeningStrategy",
     "AssessmentClaimSelection",
     "AssessmentRevision",
     "ClaimEvidenceLink",

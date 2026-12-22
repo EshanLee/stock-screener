@@ -593,6 +593,8 @@ class Settings(BaseSettings):
     hermes_request_timeout_seconds: int = 120
     mcp_server_name: str = "stockscreen-market-copilot"
     mcp_watchlist_writes_enabled: bool = False
+    # update_strategy edits stored screening strategies; off unless enabled.
+    mcp_strategy_writes_enabled: bool = False
     mcp_http_enabled: bool = True
     mcp_api_key: str = ""
 
