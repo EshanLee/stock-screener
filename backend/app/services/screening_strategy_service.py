@@ -17,6 +17,7 @@ ones out of the query and names those it would otherwise have returned.
 
 from __future__ import annotations
 
+import math
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping
@@ -44,6 +45,7 @@ from app.models.screening_strategy import ScreeningStrategy
 from app.services.tw_trading_restriction_service import RestrictionLookup, load_restrictions
 
 MAX_RUN_LIMIT = 200
+_PAGE_SIZE = 100  # PageSpec's own ceiling
 _MAX_NAME_LENGTH = 100
 _MAX_DESCRIPTION_LENGTH = 2000
 # Row fields every strategy result carries besides the ones its rules read.
@@ -345,22 +347,32 @@ def run_strategy(
     expression = compile_expression(definition)
     lookup = load_restrictions(uow.session) if market == "TW" else None
     excluding = lookup is not None and excludes_restricted(definition)
-    page = uow.feature_store.query_run_as_scan_results(
-        run.id,
-        QuerySpec(
-            expression=expression,
-            sort=definition.sort,
-            page=PageSpec(page=1, per_page=limit),
-        ),
-        include_sparklines=False,
-        include_setup_payload=False,
-        include_counts=True,
-        exclude_symbols=tuple(lookup.by_symbol) if excluding else (),
-    )
+    items: list[Any] = []
+    matched_total = 0
+    # Fixed-size pages keep the offsets aligned; the last one is cut to limit.
+    for number in range(1, math.ceil(limit / _PAGE_SIZE) + 1):
+        page = uow.feature_store.query_run_as_scan_results(
+            run.id,
+            QuerySpec(
+                expression=expression,
+                sort=definition.sort,
+                page=PageSpec(page=number, per_page=min(limit, _PAGE_SIZE)),
+            ),
+            include_sparklines=False,
+            include_setup_payload=False,
+            include_counts=number == 1,
+            exclude_symbols=tuple(lookup.by_symbol) if excluding else (),
+        )
+        if number == 1:
+            matched_total = page.total
+        items.extend(page.items)
+        if len(items) >= matched_total:
+            break
+    del items[limit:]
     shown_fields = tuple(dict.fromkeys((*_CONTEXT_FIELDS, *definition.referenced_fields)))
     bonus_total = sum(1 for c in definition.enabled_conditions if c.role == "bonus")
     candidates = []
-    for item in page.items:
+    for item in items:
         row = scan_result_values(item)
         if lookup is not None:
             row[TW_RESTRICTED_FIELD] = lookup.restricted(str(item.symbol))
@@ -394,7 +406,7 @@ def run_strategy(
         },
         "sort": {"field": definition.sort.field, "order": definition.sort.order.value},
         "market": market,
-        "matched_total": page.total,
+        "matched_total": matched_total,
         "returned": len(candidates),
         "candidates": candidates,
         "excluded_restricted": (

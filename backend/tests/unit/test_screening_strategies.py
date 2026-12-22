@@ -414,6 +414,31 @@ def test_each_builtin_selects_a_strong_stored_row_and_only_that_row(mcp_factory,
     assert required and all(c["status"] == "pass" for c in required)
 
 
+@pytest.mark.parametrize("limit", [1, 99, 100, 101, 150, 200])
+def test_every_allowed_limit_returns_that_many_rows_in_order(mcp_factory, limit):
+    with mcp_factory() as db:
+        base = db.query(StockFeatureDaily).filter_by(run_id=2, symbol="NVDA").one()
+        db.add_all([
+            StockFeatureDaily(
+                run_id=2, symbol=f"X{i:03d}", as_of_date=base.as_of_date, composite_score=80,
+                overall_rating=4, passes_count=1,
+                details_json={**base.details_json, "symbol": f"X{i:03d}", "rs_rating": 91 + i / 1000},
+            )
+            for i in range(180)
+        ])
+        db.commit()
+
+    payload = _payload(_service(mcp_factory).call_tool(
+        "run_strategy", {"strategy": "leaders", "market": "US", "limit": limit}
+    ))
+
+    ratings = [c["values"]["rs_rating"] for c in payload["candidates"]]
+    assert payload["matched_total"] == 184
+    assert len(ratings) == min(limit, 184)
+    assert len({c["symbol"] for c in payload["candidates"]}) == len(ratings)
+    assert ratings == sorted(ratings, reverse=True)
+
+
 def test_disabling_a_required_condition_widens_the_cut(mcp_factory):
     with mcp_factory() as db:
         ScreeningStrategyService(db).update(
