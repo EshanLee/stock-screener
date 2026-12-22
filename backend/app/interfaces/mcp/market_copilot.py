@@ -185,7 +185,7 @@ class MarketCopilotService:
                     name="list_strategies",
                     description=(
                         "List the screening strategies (CANSLIM, Minervini, Momentum, Trend Following, "
-                        "Breakout, Volume Surge, Value, Growth and any custom ones): each condition's "
+                        "Breakout, Volume Surge, Value, Growth, presets A (US) and B (TW), and custom ones): each condition's "
                         "id, role (required filters; bonus and risk only annotate), enabled flag and rules."
                     ),
                     args_model=ListStrategiesArgs,

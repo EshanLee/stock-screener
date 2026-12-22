@@ -22,6 +22,7 @@ from app.services.tw_official_price_reconciliation_service import (
     STATUS_APPLIED,
     TwOfficialPriceReconciliationService,
 )
+from app.services.tw_trading_restriction_service import TwTradingRestrictionService
 from app.tasks.data_fetch_lock import serialized_data_fetch_task
 from app.wiring.bootstrap import (
     get_fundamentals_cache,
@@ -105,6 +106,41 @@ def refresh_tw_official_fundamentals(self, market: str = "TW") -> dict:
     if failed:
         raise OfficialApiError(f"TW official fundamentals fetch failed: {failed}")
     return {"status": "ok", "results": summaries, "valuations_changed": len(changed)}
+
+
+RESTRICTIONS_TASK_NAME = "app.tasks.tw_official_tasks.refresh_tw_trading_restrictions"
+
+
+@serialized_data_fetch_task(
+    celery_app,
+    "refresh_tw_trading_restrictions",
+    name=RESTRICTIONS_TASK_NAME,
+    soft_time_limit=300,
+)
+def refresh_tw_trading_restrictions(self, market: str = "TW") -> dict:
+    """Import both exchanges' disposition and altered-trading lists.
+
+    One exchange failing leaves the other; the task then fails after trying
+    both, and the failed exchange keeps its stored rows until they go stale.
+    """
+    if str(market).upper() != "TW":
+        raise ValueError(f"TW trading restrictions only support market TW, got {market!r}")
+    service = TwTradingRestrictionService(get_tw_official_openapi_client())
+    results: dict[str, dict] = {}
+    failed: dict[str, str] = {}
+    for source in (SOURCE_TWSE, SOURCE_TPEX):
+        db = SessionLocal()
+        try:
+            results[source] = service.refresh(db, source)
+        except OfficialApiError as exc:
+            logger.warning("TW trading restrictions from %s failed: %s", source, exc)
+            failed[source] = str(exc)
+        finally:
+            db.close()
+    logger.info("TW trading restrictions %s", results)
+    if failed:
+        raise OfficialApiError(f"TW trading restrictions fetch failed: {failed}")
+    return {"status": "ok", "results": results}
 
 
 FINMIND_TASK_NAME = "app.tasks.tw_official_tasks.backfill_tw_finmind_financials"

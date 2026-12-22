@@ -9,6 +9,10 @@ conditions compile to the shared scan ``FilterExpression`` (SQL does the
 cut), then every enabled condition is evaluated on each returned row for
 per-condition pass/fail/missing, bonus counts and risk notes. Nothing is
 fetched from a provider and nothing is recomputed.
+
+A TW run also reads the stored TWSE / TPEx restriction lists, which change
+after the scan. A strategy that requires unrestricted stocks leaves listed
+ones out of the query and names those it would otherwise have returned.
 """
 
 from __future__ import annotations
@@ -22,19 +26,22 @@ from sqlalchemy.orm import Session
 
 from app.domain.common.query import PageSpec
 from app.domain.feature_store.models import FeatureRunDomain
-from app.domain.scanning.filter_expression_evaluator import scan_result_values
+from app.domain.scanning.filter_expression_evaluator import evaluate_expression, scan_result_values
 from app.domain.scanning.filter_expression_model import QuerySpec
 from app.domain.strategies.builtin import BUILTIN_BY_KEY, BUILTIN_STRATEGIES
 from app.domain.strategies.model import (
+    TW_RESTRICTED_FIELD,
     StrategyDefinition,
     StrategyDefinitionError,
     apply_condition_patches,
     compile_expression,
     evaluate_definition,
+    excludes_restricted,
     parse_definition,
     validate_key,
 )
 from app.models.screening_strategy import ScreeningStrategy
+from app.services.tw_trading_restriction_service import RestrictionLookup, load_restrictions
 
 MAX_RUN_LIMIT = 200
 _MAX_NAME_LENGTH = 100
@@ -296,6 +303,28 @@ def _risk_notes(results: Iterable[Mapping[str, Any]]) -> list[str]:
     return [r["label"] for r in results if r["role"] == "risk" and r["status"] == "pass"]
 
 
+def _restriction_warnings(lookup: RestrictionLookup) -> list[str]:
+    return [
+        f"The {source} restriction list was last read "
+        f"{lookup.last_success[source].isoformat() if lookup.last_success[source] else 'never'}; "
+        "stocks on that exchange may be under disposition or full delivery without being marked."
+        for source in sorted(lookup.stale_sources)
+    ]
+
+
+def _restricted_matches(
+    uow: Any, run_id: int, expression: Any, lookup: RestrictionLookup
+) -> list[dict[str, Any]]:
+    """Listed stocks that pass every other required condition."""
+
+    found = uow.feature_store.get_by_symbols_for_run(run_id, sorted(lookup.by_symbol))
+    return [
+        {"symbol": symbol, "restrictions": lookup.by_symbol[symbol]}
+        for symbol, item in sorted(found.items())
+        if evaluate_expression(scan_result_values(item), expression)
+    ]
+
+
 def run_strategy(
     uow: Any,
     record: StrategyRecord,
@@ -314,6 +343,8 @@ def run_strategy(
     if not 1 <= limit <= MAX_RUN_LIMIT:
         raise StrategyDefinitionError(f"limit must be between 1 and {MAX_RUN_LIMIT}")
     expression = compile_expression(definition)
+    lookup = load_restrictions(uow.session) if market == "TW" else None
+    excluding = lookup is not None and excludes_restricted(definition)
     page = uow.feature_store.query_run_as_scan_results(
         run.id,
         QuerySpec(
@@ -324,12 +355,15 @@ def run_strategy(
         include_sparklines=False,
         include_setup_payload=False,
         include_counts=True,
+        exclude_symbols=tuple(lookup.by_symbol) if excluding else (),
     )
     shown_fields = tuple(dict.fromkeys((*_CONTEXT_FIELDS, *definition.referenced_fields)))
     bonus_total = sum(1 for c in definition.enabled_conditions if c.role == "bonus")
     candidates = []
     for item in page.items:
         row = scan_result_values(item)
+        if lookup is not None:
+            row[TW_RESTRICTED_FIELD] = lookup.restricted(str(item.symbol))
         results = [result.to_dict() for result in evaluate_definition(row, definition)]
         considered = [r for r in results if r["role"] != "risk"]
         missing = [r["id"] for r in considered if r["status"] == "missing"]
@@ -345,6 +379,10 @@ def run_strategy(
                 "missing_conditions": missing,
                 "conditions": results,
                 "sources": row.get("fundamental_sources"),
+                **(
+                    {"trading_restrictions": lookup.by_symbol.get(str(item.symbol), [])}
+                    if lookup is not None else {}
+                ),
             }
         )
     return {
@@ -359,6 +397,10 @@ def run_strategy(
         "matched_total": page.total,
         "returned": len(candidates),
         "candidates": candidates,
+        "excluded_restricted": (
+            _restricted_matches(uow, run.id, expression, lookup) if excluding else []
+        ),
+        "data_warnings": _restriction_warnings(lookup) if lookup is not None else [],
         "disabled_conditions": [c.id for c in definition.conditions if not c.enabled],
         "notice": (
             "A research-priority candidate list from end-of-day data, not a buy or sell "

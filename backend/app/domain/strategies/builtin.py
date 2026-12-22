@@ -6,8 +6,9 @@ restores one strategy to the definition here.
 
 CANSLIM and Minervini reuse their screeners' scores and flags and add the
 underlying facts as separate conditions, so each test can be switched off or
-re-thresholded alone. The other six read the technical pack and fundamental
-ratios on the scan row. Thresholds are starting points to tune, not advice.
+re-thresholded alone. The next six read the technical pack and fundamental
+ratios on the scan row. The two presets combine legs into one screen for one
+market. Thresholds are starting points to tune, not advice.
 """
 
 from __future__ import annotations
@@ -275,6 +276,92 @@ BUILTIN_STRATEGIES: tuple[dict[str, Any], ...] = (
                 _c("margin", "Gross margin >= 30%", {"field": "gross_margin", "min": 30}, role="bonus"),
                 _c("rs", "RS rating >= 70", {"field": "rs_rating", "min": 70}, role="bonus"),
                 _c("trend", "Close above the 50-day SMA", {"field": "sma_50_distance", "min": 0}, role="bonus"),
+                _OVERHEATED,
+            ],
+        },
+    },
+    {
+        "key": "preset_a_us_trend",
+        "name": "Preset A: US trend",
+        "description": "Liquid US leaders in leading groups, in a Minervini uptrend near the 52-week high.",
+        "market": "US",
+        "definition": {
+            "version": 1,
+            "sort": {"field": "rs_rating", "order": "desc"},
+            "conditions": [
+                _c("price", "Price >= US$10", {"field": "price", "min": 10}),
+                _c(
+                    "liquidity",
+                    "20-day average traded value >= US$20M",
+                    {"field": "traded_value_20d", "min": 20_000_000},
+                ),
+                _c("history", "At least 250 daily bars", {"field": "bar_count", "min": 250}),
+                _c("rs", "RS rating >= 80", {"field": "rs_rating", "min": 80}),
+                _c(
+                    "group",
+                    "Industry group ranked 76 or better (about the top 40%)",
+                    {"field": "ibd_group_rank", "max": 76},
+                    note="A fixed rank: 40% of the 191 US groups ranked in December 2026.",
+                ),
+                _c("ma", "Close > SMA50 > SMA150 > SMA200, 200-day rising", {"field": "ma_alignment", "equals": True}),
+                _c("near_high", "Within 25% of the 52-week high", {"field": "week_52_high_distance", "max": 25}),
+                _c(
+                    "volume",
+                    "20/50-day volume ratio >= 1 or 10-day up/down volume above 1",
+                    {"field": "volume_ratio_20_50", "min": 1},
+                    {"field": "se_up_down_volume_ratio_10d", "min": 1.0001},
+                    match="any",
+                ),
+                _c(
+                    "eps",
+                    "CANSLIM C: quarterly EPS growth >= 25% on a reliable base",
+                    {"field": "eps_growth_qq", "min": 25},
+                    {"field": "eps_growth_qq_reliable", "equals": True},
+                    role="bonus",
+                    note=_RELIABLE_NOTE,
+                ),
+            ],
+        },
+    },
+    {
+        "key": "preset_b_tw_trend",
+        "name": "Preset B: TW trend",
+        "description": "Liquid Taiwan leaders in an uptrend or a 55-day breakout, without trading restrictions.",
+        "market": "TW",
+        "definition": {
+            "version": 1,
+            "sort": {"field": "rs_rating", "order": "desc"},
+            "conditions": [
+                _c(
+                    "liquidity",
+                    "20-day average traded value >= NT$50M",
+                    {"field": "traded_value_20d", "min": 50_000_000},
+                ),
+                _c("history", "At least 250 daily bars", {"field": "bar_count", "min": 250}),
+                _c(
+                    "unrestricted",
+                    "Not under disposition, full delivery, periodic call or suspension",
+                    {"field": "tw_trading_restricted", "equals": False},
+                    note=(
+                        "Checked against the TWSE and TPEx lists when the strategy runs, "
+                        "including dispositions announced for the next session."
+                    ),
+                ),
+                _c("rs", "RS rating >= 75", {"field": "rs_rating", "min": 75}),
+                _c(
+                    "trend",
+                    "Close > SMA20 > SMA50 > SMA200, or a 55-session breakout",
+                    {"field": "sma_stack_bullish", "equals": True},
+                    {"field": "breakout_55d", "equals": True},
+                    match="any",
+                ),
+                _c(
+                    "volume",
+                    "20/50-day volume ratio >= 1.2 or MACD histogram above zero",
+                    {"field": "volume_ratio_20_50", "min": 1.2},
+                    {"field": "macd_hist", "min": 0.0001},
+                    match="any",
+                ),
                 _OVERHEATED,
             ],
         },

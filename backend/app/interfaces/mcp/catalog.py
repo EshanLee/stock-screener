@@ -45,6 +45,8 @@ breadth and task history. Every tool answers with the same envelope (`summary`, 
   `update_strategy` toggles or re-thresholds conditions (writes only when enabled). Required
   conditions filter, bonus conditions only annotate, and risk conditions add risk notes. Each
   candidate reports every condition as pass, fail or missing; missing means no data, not a fail.
+  TW runs check the exchanges' disposition and full-delivery lists live: repeat any
+  `data_warnings`, and name the `excluded_restricted` stocks when asked why one is absent.
 - One stock: `search_stocks` to find a ticker, then `stock_lookup`, `stock_snapshot`,
   `explain_symbol`, `earnings_lookup`, `rs_line_summary`.
 - Options: `options_analytics`.

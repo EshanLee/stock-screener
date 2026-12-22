@@ -556,6 +556,7 @@ celery_app.conf.task_routes[
 for _tw_official_task in (
     'app.tasks.tw_official_tasks.reconcile_tw_official_prices',
     'app.tasks.tw_official_tasks.refresh_tw_official_fundamentals',
+    'app.tasks.tw_official_tasks.refresh_tw_trading_restrictions',
     'app.tasks.tw_official_tasks.backfill_tw_finmind_financials',
 ):
     celery_app.conf.task_routes[_tw_official_task] = {
@@ -701,6 +702,18 @@ def _build_cache_warmup_beat_schedule(enabled_markets: list[str]) -> dict:
                     'options': {'queue': _qname, 'expires': 3 * 60 * 60},
                     'kwargs': {'market': _market},
                 }
+
+            # Disposition and full-delivery lists: announced in the evening
+            # for the next session, so read them at 19:15 and 22:15 Taipei
+            # and again at 08:15 before the open (an hour earlier in US
+            # daylight time). Four requests per run, every day, so a
+            # weekend does not look like a stale list.
+            beat_schedule['tw-trading-restrictions'] = {
+                'task': 'app.tasks.tw_official_tasks.refresh_tw_trading_restrictions',
+                'schedule': crontab(hour='6,9,19', minute=15),
+                'options': {'queue': _qname, 'expires': 2 * 60 * 60},
+                'kwargs': {'market': _market},
+            }
 
             # FinMind answers per stock only: small batches every ten
             # minutes backfill and then keep up single-quarter history.

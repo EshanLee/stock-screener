@@ -81,7 +81,7 @@ def test_router_is_mounted_behind_server_auth():
 
 def test_list_seeds_the_builtins(client):
     body = client.get("/api/v1/strategies").json()
-    assert body["total"] == 8
+    assert body["total"] == 10
     assert body["strategies"][0]["key"] == "canslim"
 
 

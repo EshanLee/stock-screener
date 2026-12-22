@@ -27,6 +27,11 @@ The ``role`` decides what a condition does:
 * ``risk``: never filters; a row that matches it carries a risk note
   (for example RSI 14 at or above 80, marked as overheated).
 
+``LIVE_FIELDS`` are not on scan rows: the caller looks them up when the
+strategy runs and adds them to each row. A required condition on one compiles
+to nothing here (see ``excludes_restricted``); the caller leaves those symbols
+out of the query.
+
 Missing values follow the filter evaluator's policy: a rule on a null field
 does not pass. Per-row results keep "missing" apart from "fail" so a reader
 can tell a failed test from absent data.
@@ -64,6 +69,10 @@ MAX_LABEL_LENGTH = 120
 MAX_NOTE_LENGTH = 500
 KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _CONDITION_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+# TWSE / TPEx disposition, altered-trading (full delivery) or suspension list.
+TW_RESTRICTED_FIELD = "tw_trading_restricted"
+LIVE_FIELDS = frozenset({TW_RESTRICTED_FIELD})
 
 Role = Literal["required", "bonus", "risk"]
 Status = Literal["pass", "fail", "missing"]
@@ -186,6 +195,10 @@ def _parse_rule(raw: object, where: str) -> StrategyRule:
     if not isinstance(raw, Mapping):
         raise StrategyDefinitionError(f"{where} must be an object")
     field = raw.get("field")
+    if isinstance(field, str) and field in LIVE_FIELDS:
+        if set(raw) != {"field", "equals"} or not isinstance(raw["equals"], bool):
+            raise StrategyDefinitionError(f"{where}: {field} takes equals true or false only")
+        return StrategyRule(field=field, filter=BooleanFilter(field=field, value=raw["equals"]))
     capability = FIELD_CAPABILITIES.get(field) if isinstance(field, str) else None
     if capability is None:
         raise StrategyDefinitionError(f"{where}: unknown field {field!r}")
@@ -265,6 +278,12 @@ def _parse_condition(raw: object, where: str) -> StrategyCondition:
     rules = tuple(
         _parse_rule(rule, f"{where}.rules[{index}]") for index, rule in enumerate(rules_raw)
     )
+    if role == "required" and any(rule.field in LIVE_FIELDS for rule in rules):
+        if len(rules) != 1 or rules[0].filter.value is not False:
+            raise StrategyDefinitionError(
+                f"{where}: a required condition on {TW_RESTRICTED_FIELD} must be that one rule with "
+                "equals false; put other rules in their own condition"
+            )
     return StrategyCondition(
         id=condition_id,
         label=_parse_text(raw.get("label"), f"{where}.label", MAX_LABEL_LENGTH, required=True),
@@ -331,6 +350,8 @@ def compile_expression(definition: StrategyDefinition) -> FilterExpression:
     for condition in definition.enabled_conditions:
         if condition.role != "required":
             continue
+        if any(rule.field in LIVE_FIELDS for rule in condition.rules):
+            continue
         leaves = tuple(rule.filter for rule in condition.rules)
         if condition.match == MatchOperator.ALL or len(leaves) == 1:
             required.extend(leaves)
@@ -347,6 +368,16 @@ def compile_expression(definition: StrategyDefinition) -> FilterExpression:
         required_conditions=tuple(required),
         group_join=MatchOperator.ALL,
         groups=tuple(groups),
+    )
+
+
+def excludes_restricted(definition: StrategyDefinition) -> bool:
+    """Whether an enabled required condition drops stocks on a TW restriction list."""
+
+    return any(
+        condition.role == "required"
+        and any(rule.field == TW_RESTRICTED_FIELD for rule in condition.rules)
+        for condition in definition.enabled_conditions
     )
 
 
@@ -425,15 +456,18 @@ def apply_condition_patches(
 __all__ = [
     "ConditionResult",
     "DEFINITION_VERSION",
+    "LIVE_FIELDS",
     "ROLES",
     "StrategyCondition",
     "StrategyDefinition",
     "StrategyDefinitionError",
     "StrategyRule",
+    "TW_RESTRICTED_FIELD",
     "apply_condition_patches",
     "compile_expression",
     "evaluate_condition_result",
     "evaluate_definition",
+    "excludes_restricted",
     "parse_definition",
     "validate_key",
 ]

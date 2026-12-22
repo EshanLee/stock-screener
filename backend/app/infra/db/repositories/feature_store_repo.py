@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -531,6 +531,7 @@ class SqlFeatureStoreRepository(FeatureStoreRepository):
         include_sparklines: bool = True,
         include_setup_payload: bool = True,
         include_counts: bool = True,
+        exclude_symbols: Collection[str] = (),
     ) -> ResultPage:
         """Query feature store and return results as ScanResultItemDomain.
 
@@ -551,6 +552,8 @@ class SqlFeatureStoreRepository(FeatureStoreRepository):
             else _feature_results_query(self._session, run_id)
         )
         q = apply_filter_expression(q, spec.expression, table_details=ready)
+        if exclude_symbols:
+            q = q.filter(StockFeatureDaily.symbol.notin_(sorted(exclude_symbols)))
         rows, total = apply_sort_and_paginate(
             q,
             spec.sort,

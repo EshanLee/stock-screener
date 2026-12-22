@@ -8,7 +8,7 @@ specifying HOW it's provided.  Concrete implementations live in
 from __future__ import annotations
 
 import abc
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date
 
 from app.domain.common.query import FilterSpec, PageSpec, SortSpec
@@ -296,11 +296,13 @@ class FeatureStoreRepository(abc.ABC):
         include_sparklines: bool = True,
         include_setup_payload: bool = True,
         include_counts: bool = True,
+        exclude_symbols: Collection[str] = (),
     ) -> ResultPage:
         """Paginated query of a feature run mapped to scanning-domain models.
 
         ``include_counts=False`` skips the filtered count; ``total`` is then
-        the page's item count.
+        the page's item count. ``exclude_symbols`` are left out of both the
+        page and the count.
 
         Raises:
             EntityNotFoundError: If *run_id* does not exist.

@@ -45,10 +45,11 @@ def _cond(cid, *rules, role="required", match="all", enabled=True):
 # -- built-ins -------------------------------------------------------------
 
 
-def test_eight_builtins_parse_and_compile():
+def test_builtins_parse_and_compile():
     assert [item["key"] for item in BUILTIN_STRATEGIES] == [
         "canslim", "minervini", "momentum", "trend_following",
         "breakout", "volume_surge", "value", "growth",
+        "preset_a_us_trend", "preset_b_tw_trend",
     ]
     for item in BUILTIN_STRATEGIES:
         definition = parse_definition(item["definition"])
@@ -84,6 +85,10 @@ def test_growth_conditions_require_a_reliable_base(key):
         ([_cond("a", {"field": "gics_sector", "in": []})], "non-empty list"),
         ([_cond("a", {"field": "rs_rating", "min": 1}), _cond("a", {"field": "rs_rating", "min": 2})], "Duplicate"),
         ([_cond("a", {"field": "rs_rating", "min": 1}, role="maybe")], "role"),
+        ([_cond("a", {"field": "tw_trading_restricted", "min": 1})], "true or false only"),
+        ([_cond("a", {"field": "tw_trading_restricted", "equals": True})], "equals false"),
+        ([_cond("a", {"field": "tw_trading_restricted", "equals": False}, {"field": "rs_rating", "min": 1}, match="any")], "one rule"),
+        ([_cond("a", {"field": ["rs_rating"], "min": 1})], "unknown field"),
         # A display-only percentile the scan query cannot filter on.
         ([_cond("a", {"field": "pct_day", "min": 90})], "not a range field"),
         ([], "non-empty"),
@@ -235,7 +240,7 @@ def session():
 
 def test_builtins_are_seeded_once_and_edits_survive(session):
     service = ScreeningStrategyService(session)
-    assert service.ensure_builtins() == 8
+    assert service.ensure_builtins() == len(BUILTIN_STRATEGIES)
     assert service.ensure_builtins() == 0
 
     service.update("momentum", fields={"condition_patches": [{"id": "perf_3m", "enabled": False}]})
@@ -390,10 +395,12 @@ _STRONG_DETAILS = {
     "sma_stack_bullish": True, "adx_14": 30, "di_spread_14": 10,
     "breakout_20d": True, "breakout_55d": False, "volume_surge": 2.5, "price_change_1d": 3,
     "pe_ratio": 12, "price_to_book": 2, "roe": 20,
+    "bar_count": 500, "traded_value_20d": 90_000_000, "ibd_group_rank": 10,
+    "volume_ratio_20_50": 1.3, "macd_hist": 0.5,
 }
 
 
-@pytest.mark.parametrize("key", [item["key"] for item in BUILTIN_STRATEGIES])
+@pytest.mark.parametrize("key", [item["key"] for item in BUILTIN_STRATEGIES if item["market"] != "TW"])
 def test_each_builtin_selects_a_strong_stored_row_and_only_that_row(mcp_factory, key):
     with mcp_factory() as db:
         row = db.query(StockFeatureDaily).filter_by(run_id=2, symbol="NVDA").one()
@@ -458,5 +465,5 @@ def test_update_strategy_resets_a_builtin(mcp_factory):
 def test_list_strategies_includes_builtins_and_custom(mcp_factory):
     payload = _payload(_service(mcp_factory).call_tool("list_strategies", {}))
     keys = [s["key"] for s in payload["strategies"]]
-    assert keys[:8] == [item["key"] for item in BUILTIN_STRATEGIES]
+    assert keys[:10] == [item["key"] for item in BUILTIN_STRATEGIES]
     assert "leaders" in keys

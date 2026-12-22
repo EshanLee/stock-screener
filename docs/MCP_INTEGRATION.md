@@ -21,8 +21,8 @@ The MCP server exposes 24 tools, 3 [resources](#resources) and 4 [prompts](#prom
 | `theme_state` | Inspect theme rankings, momentum, and lifecycle |
 | `task_status` | Check background job health and last execution times |
 | `watchlist_add` | Add symbols to a watchlist (requires opt-in) |
-| `list_strategies` | Stored screening strategies (eight built in, plus custom ones) with each condition's id, role, enabled flag and rules |
-| `run_strategy` | Run one strategy on a required `market`'s published run: a research-priority list, not advice, with every condition reported as pass, fail or missing; fails closed without a published run |
+| `list_strategies` | Stored screening strategies (eight built in, presets A for US and B for TW, plus custom ones) with each condition's id, role, enabled flag and rules |
+| `run_strategy` | Run one strategy on a required `market`'s published run: a research-priority list, not advice, with every condition reported as pass, fail or missing; fails closed without a published run. A TW run checks the TWSE / TPEx disposition and full-delivery lists as it runs: `excluded_restricted` names stocks left out for that reason and `data_warnings` says when a list is out of date |
 | `update_strategy` | Toggle or re-threshold a strategy's conditions, change its sort, or reset a built-in (requires opt-in) |
 | `group_rankings` | IBD industry group rankings and rank movers for one market (`market`, default `US`) |
 | `search_stocks` | Active stocks matching a ticker or company-name fragment, in one market or all, ranked by match quality only |

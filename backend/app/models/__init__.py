@@ -56,6 +56,7 @@ from .institutional_ownership import InstitutionalOwnershipHistory
 from .fx_rate import FXRate
 from .factor_return import FactorReturn
 from .tw_official_price_reconciliation import TwOfficialPriceReconciliation
+from .tw_trading_restriction import TwTradingRestriction
 from .tw_official_fundamentals import (
     TwDerivedGrowth,
     TwOfficialMonthlyRevenue,
@@ -342,6 +343,7 @@ __all__ = [
     "FXRate",
     "FactorReturn",
     "TwOfficialPriceReconciliation",
+    "TwTradingRestriction",
     "TwOfficialMonthlyRevenue",
     "TwOfficialQuarterlyFinancial",
     "TwOfficialValuation",

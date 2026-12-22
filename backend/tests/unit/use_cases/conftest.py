@@ -948,6 +948,7 @@ class FakeFeatureStoreRepository(FeatureStoreRepository):
         include_sparklines=True,
         include_setup_payload=True,
         include_counts=True,
+        exclude_symbols=(),
     ):
         """Bridge method for dual-source tests."""
         self.last_query_run_as_scan_results_args = {
