@@ -249,12 +249,28 @@ class TwFinMindGrowthService:
             result.fetched += 1
             fetched_symbols.append(symbol)
 
-        result.derived = self._derive(db, fetched_symbols)
+        outdated = self._outdated_derivations(db) - set(fetched_symbols)
+        result.derived = self._derive(db, [*fetched_symbols, *sorted(outdated)])
         result.changed_symbols = self._rank_and_apply(db)
         db.commit()
         if result.quota_exhausted:
             result.status = "quota_exhausted"
         return result
+
+    @staticmethod
+    def _outdated_derivations(db: Session) -> set[str]:
+        """Symbols whose stored metrics predate a field added to ``GROWTH_FIELDS``.
+
+        A symbol is otherwise re-derived only when a new quarter is fetched, so
+        a new field would stay empty for months. The stored quarters suffice:
+        this costs no FinMind request, and each symbol qualifies once because
+        a derivation writes every field, null or not.
+        """
+        return {
+            symbol
+            for symbol, metrics in db.query(TwDerivedGrowth.symbol, TwDerivedGrowth.metrics)
+            if any(field not in (metrics or {}) for field in GROWTH_FIELDS)
+        }
 
     def _derive(self, db: Session, symbols: list[str]) -> int:
         derived = 0

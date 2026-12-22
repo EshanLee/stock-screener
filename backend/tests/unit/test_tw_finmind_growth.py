@@ -117,6 +117,24 @@ def test_run_derives_growth_like_the_yahoo_path_and_applies_it(factory):
     assert db.get(TwProviderFetchState, ("2330.TW", svc.STATE_DATASET)).latest_period == date(2026, 9, 30)
 
 
+def test_metrics_stored_before_a_new_field_are_rederived_without_a_request(factory):
+    """A field added to GROWTH_FIELDS must not wait for the next quarterly report."""
+    db = factory()
+    _service({"2330": _finmind_rows(), "2881": [], "6488": [], "0050": []})[0].run(db, 10)
+    row = db.get(TwDerivedGrowth, "2330.TW")
+    row.metrics = {k: v for k, v in row.metrics.items() if k != "growth_quality"}
+    db.query(StockFundamental).one().growth_quality = None
+    db.commit()
+
+    service, client = _service({})
+    result = service.run(db, 10)
+
+    assert client.calls == []
+    assert (result.derived, result.changed_symbols) == (1, ["2330.TW"])
+    assert db.query(StockFundamental).one().growth_quality["eps_growth_qq"] == "ok"
+    assert service.run(db, 10).derived == 0  # done once, not on every run
+
+
 def test_quota_stops_the_run(factory):
     service, client = _service({"0050": FinMindQuotaError("402"), "2330": _finmind_rows()})
     result = service.run(factory(), 10)
