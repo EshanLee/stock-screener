@@ -163,6 +163,9 @@ def _fundamentals_from_record(record: StockFundamental) -> Dict[str, Any]:
     return fundamentals
 
 
+# Markets whose fundamentals take official / filing-derived overlays.
+_OVERLAY_MARKETS = ("TW", "US")
+
 class FundamentalsCacheService:
     """
     Service for caching stock fundamental data with weekly updates.
@@ -658,7 +661,8 @@ class FundamentalsCacheService:
         """Normalize a copy of ``data`` and attach the derived metadata both stores carry.
 
         TW payloads take the exchange's latest P/E, P/B and dividend yield and
-        the FinMind-derived growth fields (``official_fundamentals_overlay``);
+        the FinMind-derived growth fields, US payloads the SEC-derived growth
+        fields (``official_fundamentals_overlay``);
         ``official_overlays`` is a prefetched ``{symbol: overlay}`` map, else
         one is read for the symbol.
 
@@ -670,9 +674,12 @@ class FundamentalsCacheService:
         )
         resolved_market = row_facts.market or market
         overlaid = False
-        if str(resolved_market or "").upper() == "TW":
+        overlay_market = str(resolved_market or "").upper()
+        if overlay_market in _OVERLAY_MARKETS:
             if official_overlays is None:
-                official_overlays = load_official_overlays(self._session_factory, [symbol])
+                official_overlays = load_official_overlays(
+                    self._session_factory, [symbol], market=overlay_market
+                )
             overlaid = apply_official_overlay(prepared, official_overlays.get(symbol))
         market = self._enrich_with_quality_metadata(symbol, prepared, row_facts.market)
         if overlaid:
@@ -1391,10 +1398,14 @@ class FundamentalsCacheService:
                     row.symbol: row
                     for row in db.query(StockFundamental).filter(StockFundamental.symbol.in_(chunk))
                 }
-                official = load_official_overlays(
-                    self._session_factory,
-                    [s for s in chunk if s in universe and str(universe[s].market or "").upper() == "TW"],
-                )
+                official: Dict[str, Any] = {}
+                for overlay_market in _OVERLAY_MARKETS:
+                    official.update(load_official_overlays(
+                        self._session_factory,
+                        [s for s in chunk
+                         if s in universe and str(universe[s].market or "").upper() == overlay_market],
+                        market=overlay_market,
+                    ))
                 # Prepare every symbol before writing any, so a failed chunk
                 # can retry all of them.
                 for symbol in chunk:

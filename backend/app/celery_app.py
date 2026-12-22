@@ -94,6 +94,7 @@ _TASK_MODULES = [
     'app.tasks.task_history_tasks',  # Closes runs no task signal reported
     'app.tasks.factor_returns_tasks',  # Weekly Ken French factor download
     'app.tasks.tw_official_tasks',  # TWSE/TPEx official price reconciliation
+    'app.tasks.us_fundamentals_tasks',  # SEC EDGAR / Finnhub US fundamentals
     'app.tasks.feature_run_retention_tasks',  # Weekly feature run cleanup and compaction
     'app.tasks.social_run_retention_tasks',  # Weekly failed social run cleanup
     'app.interfaces.tasks.feature_store_tasks',  # Daily feature snapshot
@@ -133,6 +134,7 @@ _TASK_PROFILES = {
         'app.tasks.theme_intelligence_tasks',
         'app.tasks.factor_returns_tasks',
         'app.tasks.tw_official_tasks',
+        'app.tasks.us_fundamentals_tasks',
         'app.interfaces.tasks.options_analytics_tasks',
         'app.interfaces.tasks.cot_tasks',
     ],
@@ -559,6 +561,13 @@ for _tw_official_task in (
     celery_app.conf.task_routes[_tw_official_task] = {
         'queue': data_fetch_queue_for_market('TW')
     }
+for _us_fundamentals_task in (
+    'app.tasks.us_fundamentals_tasks.refresh_us_sec_growth',
+    'app.tasks.us_fundamentals_tasks.refresh_us_finnhub_metrics',
+):
+    celery_app.conf.task_routes[_us_fundamentals_task] = {
+        'queue': data_fetch_queue_for_market('US')
+    }
 celery_app.conf.task_routes.update({
     task_name: {'queue': market_jobs_queue_for_market("US")}
     for task_name in _MARKET_JOB_TASKS
@@ -641,6 +650,30 @@ def _build_cache_warmup_beat_schedule(enabled_markets: list[str]) -> dict:
             'options': {'queue': market_jobs_queue_for_market(_market), 'expires': 55 * 60},
             'kwargs': {'market': _market},
         }
+
+        if _market == "US":
+            # SEC XBRL frames: filings land through the day, so one run before
+            # the open (07:20 ET) picks up the previous day's. Left out until
+            # SEC_USER_AGENT names a real contact, so nothing queues.
+            from app.services.sec_frames_client import usable_user_agent as _sec_ua_ok
+            if _sec_ua_ok(settings.sec_user_agent):
+                beat_schedule['us-sec-growth-refresh'] = {
+                    'task': 'app.tasks.us_fundamentals_tasks.refresh_us_sec_growth',
+                    'schedule': crontab(hour=7, minute=20, day_of_week='1-6'),
+                    'options': {'queue': _qname, 'expires': 3 * 60 * 60},
+                    'kwargs': {'market': _market},
+                }
+            # Finnhub answers one symbol per request: batches every ten
+            # minutes, kept out of 16:00-19:59 ET so the after-close price
+            # refresh has the US data-fetch worker to itself. Left out
+            # without a key.
+            if (settings.finnhub_api_key or "").strip():
+                beat_schedule['us-finnhub-metrics-refresh'] = {
+                    'task': 'app.tasks.us_fundamentals_tasks.refresh_us_finnhub_metrics',
+                    'schedule': crontab(minute='2-59/10', hour='0-15,20-23'),
+                    'options': {'queue': _qname, 'expires': 9 * 60},
+                    'kwargs': {'market': _market},
+                }
 
         if _market == "TW":
             # TPEx posts its session around 16:00 Taipei and TWSE has posted

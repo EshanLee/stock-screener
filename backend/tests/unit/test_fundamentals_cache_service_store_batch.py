@@ -135,8 +135,9 @@ def test_store_batch_commits_once_per_chunk_and_caches_after_commit():
     )
 
     # Two chunks: one commit each, and one query apiece for existing
-    # fundamentals and universe rows, not one per symbol.
-    assert (len(commits), len(selects)) == (2, 4)
+    # fundamentals and universe rows and for the US overlays (SEC growth,
+    # Finnhub fill), not one per symbol.
+    assert (len(commits), len(selects)) == (2, 8)
     assert events == ["commit", "redis_exec", "commit", "redis_exec"]
     assert persisted == symbols
     assert _stored_symbols(factory) == symbols

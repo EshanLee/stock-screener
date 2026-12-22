@@ -24,12 +24,12 @@ from typing import Any, Callable
 import pandas as pd
 from sqlalchemy.orm import Session
 
-from app.models.stock import StockFundamental
 from app.models.tw_official_fundamentals import (
     TwDerivedGrowth,
     TwOfficialQuarterlyFinancial,
     TwProviderFetchState,
 )
+from app.services.derived_growth_apply import rank_and_apply_derived_growth
 from app.services.eps_rating_service import EPSRatingService
 from app.services.finmind_client import (
     SOURCE_FINMIND,
@@ -38,11 +38,7 @@ from app.services.finmind_client import (
     FinMindQuotaError,
 )
 from app.services.growth_cadence_service import compute_cadence_aware_growth
-from app.services.official_fundamentals_overlay import (
-    GROWTH_FIELDS,
-    apply_derived_growth,
-    apply_official_provenance,
-)
+from app.services.official_fundamentals_overlay import GROWTH_FIELDS
 from app.services.tw_official_fundamentals_service import _upsert
 from app.services.tw_official_price_reconciliation_service import tw_universe_by_code
 
@@ -283,29 +279,4 @@ class TwFinMindGrowthService:
 
     def _rank_and_apply(self, db: Session) -> list[str]:
         """Rank TW EPS raw scores into ratings and write derived fields onto stored fundamentals."""
-        derived = {row.symbol: row for row in db.query(TwDerivedGrowth)}
-        if not derived:
-            return []
-        ranks = EPSRatingService().calculate_percentile_ranks({
-            symbol: row.metrics.get("eps_raw_score") for symbol, row in derived.items()
-        })
-        for symbol, row in derived.items():
-            rating = ranks.get(symbol)
-            if row.metrics.get("eps_rating") != rating:
-                row.metrics = {**row.metrics, "eps_rating": rating}
-        changed: list[str] = []
-        for record in db.query(StockFundamental).filter(StockFundamental.symbol.in_(list(derived))):
-            payload: dict[str, Any] = {"field_provenance": dict(record.field_provenance or {})}
-            apply_derived_growth(payload, derived[record.symbol])
-            apply_official_provenance(payload)
-            updates = {
-                ("eps_growth_quarterly" if k == "eps_growth_qq"
-                 else "eps_growth_annual" if k == "eps_growth_yy" else k): v
-                for k, v in payload.items() if k in GROWTH_FIELDS
-            }
-            updates["field_provenance"] = payload["field_provenance"]
-            if any(getattr(record, column) != value for column, value in updates.items()):
-                for column, value in updates.items():
-                    setattr(record, column, value)
-                changed.append(record.symbol)
-        return changed
+        return rank_and_apply_derived_growth(db, TwDerivedGrowth)

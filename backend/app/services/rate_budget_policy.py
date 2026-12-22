@@ -65,9 +65,11 @@ class RateBudgetPolicy:
         # dataset, so a slow cadence costs nothing and stays polite.
         "twse_openapi": 2.0,
         "tpex_openapi": 2.0,
-    # FinMind free tier allows 600 requests/hour; the backfill task also caps
-    # each run and checks the account's hourly count before starting.
-    "finmind": 2.0,
+        # FinMind free tier allows 600 requests/hour; the backfill task also caps
+        # each run and checks the account's hourly count before starting.
+        "finmind": 2.0,
+        # Finnhub free tier allows 60 requests/minute; keep a margin.
+        "finnhub": 1.2,
     }
 
     # Per-market batch sizes. Keep the defaults uniform unless operators

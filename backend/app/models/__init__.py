@@ -62,6 +62,7 @@ from .tw_official_fundamentals import (
     TwOfficialValuation,
     TwProviderFetchState,
 )
+from .us_sec_fundamentals import UsDerivedGrowth, UsFinnhubMetrics, UsSecFact, UsSecFrameFetch
 from .app_settings import AppSetting
 from .ui_view_snapshot import UIViewSnapshot, UIViewSnapshotPointer
 from app.infra.db.models.feature_store import (
@@ -343,6 +344,10 @@ __all__ = [
     "TwOfficialQuarterlyFinancial",
     "TwOfficialValuation",
     "TwDerivedGrowth",
+    "UsDerivedGrowth",
+    "UsFinnhubMetrics",
+    "UsSecFact",
+    "UsSecFrameFetch",
     "TwProviderFetchState",
     # App Settings
     "AppSetting",

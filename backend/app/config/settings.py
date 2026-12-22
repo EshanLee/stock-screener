@@ -88,6 +88,11 @@ class Settings(BaseSettings):
     # FinMind (TW quarterly financial history). Free tier: 600 requests/hour with a
     # registered token; per-stock queries only. Non-commercial use, credit "FinMind".
     finmind_api_token: str = ""
+    # SEC EDGAR fair-access policy: "AppName/Version (contact address)". SEC
+    # fetches stay off while this is empty or still the example address.
+    sec_user_agent: str = ""
+    # Finnhub (US company metrics). Free tier: 60 requests/minute.
+    finnhub_api_key: str = ""
     opendart_api_key: str = ""  # Korea FSS OpenDART enrichment (optional but required for full KR launch)
     zai_api_key: str = ""  # For Z.AI GLM models via OpenAI-compatible endpoint
     zai_api_keys: str = ""  # For Z.AI GLM models (multiple keys, comma-separated)
