@@ -23,7 +23,7 @@ The ``role`` decides what a condition does:
 
 * ``required``: rows must pass it. Enabled required conditions compile to the
   same ``FilterExpression`` every scan read path uses, so SQL does the cut.
-* ``bonus``: never filters; reported per row as passed or not.
+* ``bonus``: never filters; each one passed raises the row's research priority.
 * ``risk``: never filters; a row that matches it carries a risk note
   (for example RSI 14 at or above 80, marked as overheated).
 

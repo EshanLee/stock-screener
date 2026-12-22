@@ -614,7 +614,7 @@ def test_rs_line_summary_never_fetches_a_cold_benchmark(session_factory, monkeyp
         BenchmarkCacheService, "fetch_and_cache_benchmark", lambda self, *a, **k: fetches.append("fetch")
     )
     engine = session_factory.kw["bind"]
-    StockPrice.__table__.create(bind=engine)
+    StockPrice.__table__.create(bind=engine, checkfirst=True)
     benchmarks = BenchmarkCacheService(redis_client=_NoRedis(), session_factory=session_factory)
     service = MarketCopilotService(
         session_factory, _SETTINGS, price_cache=_Prices({"NVDA": _STOCK}), benchmark_cache=benchmarks

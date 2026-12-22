@@ -284,5 +284,7 @@ def test_other_tw_strategies_keep_restricted_stocks_but_show_the_restriction(fac
     by_symbol = {c["symbol"]: c for c in payload["candidates"]}
     assert set(by_symbol) == {"4198.TWO", "1213.TW", "3593.TW"}
     assert by_symbol["4198.TWO"]["trading_restrictions"][0]["start"] == "2026-12-23"
-    assert by_symbol["4198.TWO"]["risk_notes"] == ["Restricted"]
+    assert by_symbol["4198.TWO"]["risk_notes"] == [
+        "Restricted", "Under disposition from 2026-12-23 to 2026-12-30"]
+    assert by_symbol["1213.TW"]["risk_notes"] == ["Restricted", "Altered trading method (full delivery)"]
     assert payload["excluded_restricted"] == []

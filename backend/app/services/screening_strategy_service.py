@@ -10,6 +10,9 @@ cut), then every enabled condition is evaluated on each returned row for
 per-condition pass/fail/missing, bonus counts and risk notes. Nothing is
 fetched from a provider and nothing is recomputed.
 
+Candidates come in 優先研究 (research priority) order with their data sources,
+times, completeness and risk notes; see ``strategy_candidate_report``.
+
 A TW run also reads the stored TWSE / TPEx restriction lists, which change
 after the scan. A strategy that requires unrestricted stocks leaves listed
 ones out of the query and names those it would otherwise have returned.
@@ -42,19 +45,25 @@ from app.domain.strategies.model import (
     validate_key,
 )
 from app.models.screening_strategy import ScreeningStrategy
+from app.services.strategy_candidate_report import (
+    RANKING_NAME,
+    completeness,
+    data_risk_notes,
+    load_provenance,
+    rank_candidates,
+    ranking_summary,
+)
 from app.services.tw_trading_restriction_service import RestrictionLookup, load_restrictions
 
 MAX_RUN_LIMIT = 200
 _PAGE_SIZE = 100  # PageSpec's own ceiling
+# Bonus conditions reorder the matches, so all of them are read first, up to here.
+MAX_RANKED = 5000
 _MAX_NAME_LENGTH = 100
 _MAX_DESCRIPTION_LENGTH = 2000
-# Row fields every strategy result carries besides the ones its rules read.
+# Row fields every candidate's ``values`` carry besides the ones its rules read.
 _CONTEXT_FIELDS = (
-    "company_name",
-    "current_price",
     "rs_rating",
-    "gics_sector",
-    "ibd_industry_group",
     "indicator_as_of",
 )
 
@@ -347,16 +356,19 @@ def run_strategy(
     expression = compile_expression(definition)
     lookup = load_restrictions(uow.session) if market == "TW" else None
     excluding = lookup is not None and excludes_restricted(definition)
+    bonus_total = sum(1 for c in definition.enabled_conditions if c.role == "bonus")
+    # Without bonus conditions the query's own order is already final.
+    wanted = MAX_RANKED if bonus_total else limit
     items: list[Any] = []
     matched_total = 0
-    # Fixed-size pages keep the offsets aligned; the last one is cut to limit.
-    for number in range(1, math.ceil(limit / _PAGE_SIZE) + 1):
+    # Fixed-size pages keep the offsets aligned; the last one is cut to size.
+    for number in range(1, math.ceil(wanted / _PAGE_SIZE) + 1):
         page = uow.feature_store.query_run_as_scan_results(
             run.id,
             QuerySpec(
                 expression=expression,
                 sort=definition.sort,
-                page=PageSpec(page=number, per_page=min(limit, _PAGE_SIZE)),
+                page=PageSpec(page=number, per_page=min(wanted, _PAGE_SIZE)),
             ),
             include_sparklines=False,
             include_setup_payload=False,
@@ -368,43 +380,70 @@ def run_strategy(
         items.extend(page.items)
         if len(items) >= matched_total:
             break
-    del items[limit:]
+    del items[wanted:]
+
     shown_fields = tuple(dict.fromkeys((*_CONTEXT_FIELDS, *definition.referenced_fields)))
-    bonus_total = sum(1 for c in definition.enabled_conditions if c.role == "bonus")
-    candidates = []
+    candidates: list[dict[str, Any]] = []
+    rows: dict[str, dict[str, Any]] = {}
     for item in items:
-        row = scan_result_values(item)
+        symbol = str(item.symbol)
+        row = rows[symbol] = scan_result_values(item)
         if lookup is not None:
-            row[TW_RESTRICTED_FIELD] = lookup.restricted(str(item.symbol))
+            row[TW_RESTRICTED_FIELD] = lookup.restricted(symbol)
         results = [result.to_dict() for result in evaluate_definition(row, definition)]
         considered = [r for r in results if r["role"] != "risk"]
-        missing = [r["id"] for r in considered if r["status"] == "missing"]
         candidates.append(
             {
-                "symbol": row.get("symbol"),
+                "symbol": symbol,
+                "company_name": row.get("company_name"),
+                "market": market,
+                "sector": row.get("gics_sector"),
+                "industry": row.get("ibd_industry_group") or row.get("gics_industry"),
+                # Stored prices carry float noise such as 183.92999267578125.
+                "close": None if row.get("current_price") is None else round(row["current_price"], 4),
                 "values": {field: row.get(field) for field in shown_fields},
                 "bonus_passed": sum(
                     1 for r in results if r["role"] == "bonus" and r["status"] == "pass"
                 ),
                 "bonus_total": bonus_total,
+                "failed_conditions": [r["id"] for r in considered if r["status"] == "fail"],
+                "missing_conditions": [r["id"] for r in considered if r["status"] == "missing"],
                 "risk_notes": _risk_notes(results),
-                "missing_conditions": missing,
                 "conditions": results,
-                "sources": row.get("fundamental_sources"),
-                **(
-                    {"trading_restrictions": lookup.by_symbol.get(str(item.symbol), [])}
-                    if lookup is not None else {}
-                ),
             }
         )
+    considered_total = len(candidates)
+    rank_candidates(candidates)
+    del candidates[limit:]
+    provenance = load_provenance(
+        uow.session,
+        {c["symbol"]: rows[c["symbol"]] for c in candidates},
+        as_of=run.as_of_date,
+        captured_at=run.published_at,
+    )
+    for candidate in candidates:
+        symbol = candidate["symbol"]
+        restrictions = lookup.by_symbol.get(symbol, []) if lookup is not None else []
+        candidate["risk_notes"] += data_risk_notes(
+            rows[symbol], definition.referenced_fields, provenance[symbol], restrictions
+        )
+        candidate["completeness"] = completeness(rows[symbol], candidate["conditions"])
+        candidate["data"] = provenance[symbol]
+        if lookup is not None:
+            candidate["trading_restrictions"] = restrictions
+    sort = {"field": definition.sort.field, "order": definition.sort.order.value}
     return {
         "strategy": {"key": record.key, "name": record.name, "market": record.market},
         "run": {
             "id": run.id,
             "as_of_date": run.as_of_date.isoformat(),
             "published_at": run.published_at.isoformat() if run.published_at else None,
+            "timeliness": "end_of_day",
         },
-        "sort": {"field": definition.sort.field, "order": definition.sort.order.value},
+        "ranking": ranking_summary(
+            sort=sort, bonus_total=bonus_total, considered=considered_total, matched=matched_total
+        ),
+        "sort": sort,
         "market": market,
         "matched_total": matched_total,
         "returned": len(candidates),
@@ -415,9 +454,9 @@ def run_strategy(
         "data_warnings": _restriction_warnings(lookup) if lookup is not None else [],
         "disabled_conditions": [c.id for c in definition.conditions if not c.enabled],
         "notice": (
-            "A research-priority candidate list from end-of-day data, not a buy or sell "
-            "recommendation. Required conditions filter; bonus conditions only annotate; "
-            "risk notes flag matched risk conditions."
+            f"{RANKING_NAME} (research priority) candidates from end-of-day data, not a buy or "
+            "sell recommendation. Required conditions filter, bonus conditions raise the "
+            "priority, and risk notes only inform."
         ),
     }
 

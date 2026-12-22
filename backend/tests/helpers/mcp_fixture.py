@@ -16,7 +16,7 @@ from app.infra.db.models.feature_store import (
 from app.models.filter_preset import FilterPreset
 from app.models.industry import IBDGroupRank
 from app.models.market_breadth import MarketBreadth
-from app.models.stock import StockFundamental
+from app.models.stock import StockFundamental, StockPrice
 from app.models.stock_universe import StockUniverse
 from app.models.task_execution import TaskExecutionHistory
 from app.models.theme import ThemeAlert, ThemeCluster, ThemeConstituent, ThemeMetrics
@@ -28,6 +28,7 @@ _TABLES = (
     StockFeatureDaily,
     StockUniverse,
     StockFundamental,
+    StockPrice,
     UserWatchlist,
     WatchlistItem,
     ThemeCluster,

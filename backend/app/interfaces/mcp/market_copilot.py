@@ -186,7 +186,7 @@ class MarketCopilotService:
                     description=(
                         "List the screening strategies (CANSLIM, Minervini, Momentum, Trend Following, "
                         "Breakout, Volume Surge, Value, Growth, presets A (US) and B (TW), and custom ones): each condition's "
-                        "id, role (required filters; bonus and risk only annotate), enabled flag and rules."
+                        "id, role (required filters, bonus raises priority, risk only annotates), enabled flag and rules."
                     ),
                     args_model=ListStrategiesArgs,
                     handler=self._list_strategies,
@@ -195,8 +195,9 @@ class MarketCopilotService:
                     name="run_strategy",
                     description=(
                         "Run one strategy on a market's latest published run (pass market, e.g. US or "
-                        "TW). Returns a research-priority list, not advice: each candidate's "
-                        "per-condition pass, fail or missing, bonus count, risk notes and data sources."
+                        "TW). Returns candidates in 優先研究 (research priority) order, not advice, each "
+                        "with per-condition pass, fail or missing, risk notes, data sources and dates, "
+                        "and completeness."
                     ),
                     args_model=RunStrategyArgs,
                     handler=self._run_strategy,

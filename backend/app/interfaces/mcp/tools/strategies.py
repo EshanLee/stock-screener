@@ -12,6 +12,8 @@ from app.services.screening_strategy_service import (
     run_strategy as run_strategy_on_run,
 )
 
+from app.services.strategy_candidate_report import RANKING_NAME
+
 from ..models import ListStrategiesArgs, RunStrategyArgs, ToolEnvelope, UpdateStrategyArgs
 from ..run_resolver import resolve_strict_market_run
 from .envelope import InvalidToolArguments, citation, envelope, fact
@@ -92,7 +94,8 @@ def run_strategy(copilot: MarketCopilotService, args: RunStrategyArgs) -> ToolEn
         next_actions.append("Use explain_symbol or stock_snapshot on a candidate for its full context.")
     return envelope(
         f"{count} of {result['matched_total']} rows in the {args.market} run pass "
-        f"{record.name}'s required conditions (research-priority list, not advice).",
+        f"{record.name}'s required conditions, in {RANKING_NAME} (research priority) order; "
+        "not advice.",
         facts=[
             fact("matched_total", result["matched_total"], "feature_runs", run.as_of_date),
             fact("run_id", run.id, "feature_runs", run.as_of_date),

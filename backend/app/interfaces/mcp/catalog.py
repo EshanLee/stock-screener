@@ -43,8 +43,10 @@ breadth and task history. Every tool answers with the same envelope (`summary`, 
   patterns and readiness.
 - Strategies: `list_strategies`, then `run_strategy` with a strategy key and a `market`;
   `update_strategy` toggles or re-thresholds conditions (writes only when enabled). Required
-  conditions filter, bonus conditions only annotate, and risk conditions add risk notes. Each
+  conditions filter, bonus conditions raise the priority, and risk conditions add risk notes. Each
   candidate reports every condition as pass, fail or missing; missing means no data, not a fail.
+  Call the order 優先研究 (research priority), never a buy list; data is end-of-day, so give each
+  price and quarter date, and say when `completeness` is partial.
   TW runs check the exchanges' disposition and full-delivery lists live: repeat any
   `data_warnings`, and name the `excluded_restricted` stocks when asked why one is absent.
 - One stock: `search_stocks` to find a ticker, then `stock_lookup`, `stock_snapshot`,
