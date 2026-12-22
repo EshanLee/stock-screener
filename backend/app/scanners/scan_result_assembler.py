@@ -12,6 +12,8 @@ from app.analysis.patterns.config import (
     SetupEngineParameters,
 )
 from app.analysis.patterns.rs_line import RsLineLeadershipSnapshot
+from app.domain.scanning.fundamental_row_fields import PROMOTED_RATIO_FIELDS
+from app.services.growth_cadence_service import GROWTH_QUALITY_FIELDS, QUALITY_OK
 from app.services.opportunity_state_service import (
     build_data_limited_projection,
     build_opportunity_projection,
@@ -152,6 +154,7 @@ class ScanResultAssembler:
         self._promote_setup_engine(result, request.screener_results)
         self._promote_canslim_growth(result, request.screener_results)
         self._promote_quarterly_growth(result, request.stock_data)
+        self._attach_growth_reliability(result, request.stock_data)
         self._promote_fundamentals(result, request)
         self._attach_average_dollar_volume(result, request)
         self._attach_opportunity_projection(result, request)
@@ -292,6 +295,26 @@ class ScanResultAssembler:
                 result[field] = growth[field]
 
     @staticmethod
+    def _attach_growth_reliability(
+        result: dict[str, object], stock_data: StockData
+    ) -> None:
+        """Flag each growth value whose base period makes the percentage misleading.
+
+        ``<field>_reliable`` is True for quality ``ok``, False for any other
+        code, and absent when there is no growth value or no quality for it.
+        The value itself is never changed.
+        """
+        quality = (stock_data.quarterly_growth or {}).get("growth_quality")
+        if not isinstance(quality, dict):
+            return
+        for field in GROWTH_QUALITY_FIELDS:
+            code = quality.get(field)
+            if result.get(field) is None or code is None:
+                continue
+            result[f"{field}_reliable"] = code == QUALITY_OK
+            result.setdefault("growth_quality", {})[field] = code
+
+    @staticmethod
     def _promote_fundamentals(
         result: dict[str, object], request: ScanResultAssemblyRequest
     ) -> None:
@@ -304,6 +327,21 @@ class ScanResultAssembler:
         ):
             if fundamentals.get(source) is not None:
                 result[target] = fundamentals[source]
+        provenance = fundamentals.get("field_provenance")
+        provenance = provenance if isinstance(provenance, dict) else {}
+        sources: dict[str, object] = {}
+        for field in PROMOTED_RATIO_FIELDS:
+            value = _finite_float(fundamentals.get(field))
+            if value is None:
+                continue
+            result[field] = value
+            if provenance.get(field):
+                sources[field] = provenance[field]
+        for field in GROWTH_QUALITY_FIELDS:
+            if result.get(field) is not None and provenance.get(field):
+                sources[field] = provenance[field]
+        if sources:
+            result["fundamental_sources"] = sources
         if fundamentals.get("sector"):
             result["gics_sector"] = fundamentals["sector"]
         if fundamentals.get("industry"):

@@ -412,6 +412,7 @@ class YFinanceService:
                 'growth_metric_basis': str,
                 'growth_comparable_period_date': str or None,
                 'growth_reference_gap_days': int or None,
+                'growth_quality': dict or None,
             }
 
             Returns None if ticker cannot be fetched.

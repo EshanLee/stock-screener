@@ -28,6 +28,18 @@ _MARKETS_COMPARABLE_PERIOD_PRIMARY = frozenset(
     {routing_policy.MARKET_HK, routing_policy.MARKET_JP}
 )
 
+# Growth-quality codes in ``growth_quality``. The growth value itself is kept;
+# a code other than ``ok`` says the percentage says little about the business.
+QUALITY_OK = "ok"
+QUALITY_LOW_BASE = "low_base"  # the base period is a sliver of normal size
+QUALITY_NEGATIVE_BASE = "negative_base"  # the base period was a loss
+GROWTH_QUALITY_FIELDS = ("eps_growth_qq", "sales_growth_qq", "eps_growth_yy", "sales_growth_yy")
+# Smallest base-period EPS, in the market's reporting currency, that a growth
+# percentage is read against. Markets without an entry rely on the share rule.
+_EPS_BASE_FLOOR = {routing_policy.MARKET_US: 0.05, routing_policy.MARKET_TW: 0.10}
+# A base period below this share of normal size marks the growth ``low_base``.
+_LOW_BASE_SHARE = 0.10
+
 
 def _normalize_market(market: str | None) -> str:
     return routing_policy.normalize_market(market)
@@ -50,6 +62,47 @@ def _compute_growth(recent: Any, baseline: Any, *, min_abs_baseline: float = 0.0
         return None
     growth = ((float(recent) - float(baseline)) / abs(float(baseline))) * 100.0
     return round(float(growth), 2)
+
+
+def _as_float(value: Any) -> Optional[float]:
+    if value is None or pd.isna(value):
+        return None
+    return float(value)
+
+
+def _growth_quality(
+    recent: Any,
+    baseline: Any,
+    *,
+    scale: Optional[float],
+    floor: float = 0.0,
+) -> Optional[str]:
+    """Classify how far a growth percentage from ``baseline`` can be trusted.
+
+    ``scale`` is the size of a normal period (a quarter for EPS, see
+    ``_eps_quarter_scale``); without it the recent period stands in.
+    """
+    recent_value = _as_float(recent)
+    base_value = _as_float(baseline)
+    if recent_value is None or base_value is None:
+        return None
+    if base_value < 0:
+        return QUALITY_NEGATIVE_BASE
+    reference = abs(scale) if scale else abs(recent_value)
+    if base_value < floor or base_value < _LOW_BASE_SHARE * reference:
+        return QUALITY_LOW_BASE
+    return QUALITY_OK
+
+
+def _eps_quarter_scale(quarterly_income: pd.DataFrame, eps_row: Any) -> Optional[float]:
+    """Mean absolute EPS of the newest four quarters, or None with fewer."""
+    values = [
+        _as_float(value) for value in list(quarterly_income.loc[eps_row].iloc[:4])
+    ]
+    values = [abs(value) for value in values if value is not None]
+    if len(values) < 4:
+        return None
+    return sum(values) / len(values)
 
 
 def _infer_cadence(reference_gap_days: Optional[int]) -> str:
@@ -130,6 +183,7 @@ def compute_cadence_aware_growth(
         "growth_metric_basis": BASIS_UNAVAILABLE,
         "growth_comparable_period_date": None,
         "growth_reference_gap_days": None,
+        "growth_quality": None,
     }
 
     if quarterly_income is None or quarterly_income.shape[1] < 2:
@@ -188,16 +242,54 @@ def compute_cadence_aware_growth(
     result["sales_growth_yy"] = comparable_sales
 
     resolved_market = _normalize_market(market)
+    eps_floor = _EPS_BASE_FLOOR.get(resolved_market, 0.0)
+    eps_scale = (
+        _eps_quarter_scale(quarterly_income, eps_row) if eps_row is not None else None
+    )
+
+    def _eps_quality(base_col: Any) -> Optional[str]:
+        if eps_row is None or base_col is None:
+            return None
+        return _growth_quality(
+            quarterly_income.loc[eps_row, recent_col],
+            quarterly_income.loc[eps_row, base_col],
+            scale=eps_scale,
+            floor=eps_floor,
+        )
+
+    def _sales_quality(base_col: Any) -> Optional[str]:
+        if revenue_row is None or base_col is None:
+            return None
+        return _growth_quality(
+            quarterly_income.loc[revenue_row, recent_col],
+            quarterly_income.loc[revenue_row, base_col],
+            scale=None,
+        )
+
+    quality: Dict[str, Optional[str]] = {
+        "eps_growth_yy": _eps_quality(comparable_col) if comparable_eps is not None else None,
+        "sales_growth_yy": _sales_quality(comparable_col) if comparable_sales is not None else None,
+        "eps_growth_qq": None,
+        "sales_growth_qq": None,
+    }
+    result["growth_quality"] = quality
+
     if cadence == CADENCE_QUARTERLY:
         result["growth_metric_basis"] = BASIS_QOQ
         result["eps_growth_qq"] = qoq_eps
         result["sales_growth_qq"] = qoq_sales
+        if qoq_eps is not None:
+            quality["eps_growth_qq"] = _eps_quality(previous_col)
+        if qoq_sales is not None:
+            quality["sales_growth_qq"] = _sales_quality(previous_col)
         return result
 
     if resolved_market in _MARKETS_COMPARABLE_PERIOD_PRIMARY:
         result["growth_metric_basis"] = BASIS_COMPARABLE_YOY
         result["eps_growth_qq"] = comparable_eps
         result["sales_growth_qq"] = comparable_sales
+        quality["eps_growth_qq"] = quality["eps_growth_yy"]
+        quality["sales_growth_qq"] = quality["sales_growth_yy"]
         return result
 
     # For markets where comparable-period YoY is not the primary growth

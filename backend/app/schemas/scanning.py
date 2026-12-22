@@ -16,6 +16,7 @@ from pydantic import (
     model_validator,
 )
 
+from ..domain.scanning.fundamental_row_fields import FUNDAMENTAL_ROW_FIELDS
 from ..domain.scanning.models import (
     ScanResultItemDomain,
     ScanWarningCode,
@@ -314,6 +315,24 @@ class ScanResultItem(BaseModel):
     # EPS Rating (IBD-style 0-99 percentile)
     eps_rating: Optional[int] = None
 
+    # Ratios from stock_fundamentals (percentage points; debt/equity a ratio)
+    roe: Optional[float] = None
+    roa: Optional[float] = None
+    gross_margin: Optional[float] = None
+    operating_margin: Optional[float] = None
+    profit_margin: Optional[float] = None
+    debt_to_equity: Optional[float] = None
+    pe_ratio: Optional[float] = None
+    price_to_book: Optional[float] = None
+    price_to_fcf: Optional[float] = None
+    # Growth reliability: False when the base period makes the % misleading
+    eps_growth_qq_reliable: Optional[bool] = None
+    sales_growth_qq_reliable: Optional[bool] = None
+    eps_growth_yy_reliable: Optional[bool] = None
+    sales_growth_yy_reliable: Optional[bool] = None
+    growth_quality: Optional[Dict[str, str]] = None
+    fundamental_sources: Optional[Dict[str, Any]] = None
+
     # Industry classifications
     ibd_industry_group: Optional[str] = None
     ibd_group_rank: Optional[int] = None
@@ -478,6 +497,7 @@ class ScanResultItem(BaseModel):
             peg_ratio=ef.get("peg_ratio"),
             # EPS Rating
             eps_rating=ef.get("eps_rating"),
+            **{field: ef.get(field) for field in FUNDAMENTAL_ROW_FIELDS},
             # Industry classifications
             ibd_industry_group=ef.get("ibd_industry_group"),
             ibd_group_rank=ef.get("ibd_group_rank"),

@@ -81,6 +81,7 @@ def _quarterly_growth(fundamentals: dict) -> dict:
         'sales_growth_yy': fundamentals.get('sales_growth_yy'),
         'recent_quarter_date': fundamentals.get('recent_quarter_date'),
         'previous_quarter_date': fundamentals.get('previous_quarter_date'),
+        'growth_quality': fundamentals.get('growth_quality'),
     }
 
 

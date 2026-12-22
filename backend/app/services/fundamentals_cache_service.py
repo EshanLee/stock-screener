@@ -94,6 +94,7 @@ _PAYLOAD_COLUMNS = (
     "revenue_current", "revenue_growth", "sales_past_5y", "sales_growth_yy", "sales_growth_qq",
     "recent_quarter_date", "previous_quarter_date", "growth_reporting_cadence",
     "growth_metric_basis", "growth_comparable_period_date", "growth_reference_gap_days",
+    "growth_quality",
     "next_earnings_date", "event_calendar_as_of_date", "recent_earnings",
     "profit_margin", "operating_margin", "gross_margin", "roe", "roa", "roic",
     "current_ratio", "quick_ratio", "debt_to_equity", "lt_debt_to_equity",

@@ -51,7 +51,7 @@ GROWTH_FIELDS = (
     "eps_growth_qq", "sales_growth_qq", "eps_growth_yy", "sales_growth_yy",
     "recent_quarter_date", "previous_quarter_date", "growth_reporting_cadence",
     "growth_metric_basis", "growth_comparable_period_date", "growth_reference_gap_days",
-    "eps_5yr_cagr", "eps_q1_yoy", "eps_q2_yoy", "eps_raw_score", "eps_years_available",
+    "growth_quality", "eps_5yr_cagr", "eps_q1_yoy", "eps_q2_yoy", "eps_raw_score", "eps_years_available",
     "eps_rating",
 )
 OFFICIAL_SOURCES_KEY = "official_field_sources"

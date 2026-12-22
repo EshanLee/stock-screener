@@ -320,7 +320,7 @@ from app.services.finnhub_client import FinnhubClient, FinnhubError, FinnhubQuot
 
 AAPL_METRIC = {"peTTM": 37.47, "pbQuarterly": 44.06, "roeTTM": 127.61, "grossMarginTTM": 48.79,
                "totalDebt/totalEquityQuarterly": 0.7147, "currentDividendYieldTTM": 0.3174,
-               "beta": None, "52WeekHigh": "nan"}
+               "pfcfShareTTM": 36.4042, "beta": None, "52WeekHigh": "nan"}
 
 
 class FakeFinnhub:
@@ -343,7 +343,7 @@ def _add_common(db, symbol, common=True):
 def test_finnhub_map_units_and_skip_bad_values():
     mapped = fh.map_metrics(AAPL_METRIC)
     assert mapped == {"pe_ratio": 37.47, "price_to_book": 44.06, "roe": 127.61, "gross_margin": 48.79,
-                      "debt_to_equity": 0.7147, "dividend_yield": 0.3174}
+                      "debt_to_equity": 0.7147, "dividend_yield": 0.3174, "price_to_fcf": 36.4042}
 
 
 def test_finnhub_run_fills_only_empty_fields(factory):

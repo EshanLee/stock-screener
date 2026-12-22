@@ -76,6 +76,8 @@ class StockFundamental(Base):
     growth_metric_basis = Column(String(40))  # quarterly_qoq | comparable_period_yoy | unavailable
     growth_comparable_period_date = Column(String(50))  # Same-period prior-year statement date
     growth_reference_gap_days = Column(Integer)  # Gap between recent and previous statement periods
+    # Per growth field: ok | low_base | negative_base (growth_cadence_service)
+    growth_quality = Column(JsonColumn)
 
     # Event-calendar snapshot bundled with the fundamentals refresh. The
     # observation date distinguishes a successful empty response from a

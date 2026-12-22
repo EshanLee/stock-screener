@@ -43,6 +43,7 @@ FINNHUB_FIELDS = {
     "pe_ratio": "peTTM",
     "price_to_book": "pbQuarterly",
     "price_to_sales": "psTTM",
+    "price_to_fcf": "pfcfShareTTM",
     "roe": "roeTTM",
     "roa": "roaTTM",
     "roic": "roiTTM",

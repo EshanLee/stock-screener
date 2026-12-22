@@ -13,6 +13,7 @@ from app.domain.scanning.filter_expression_model import (
     FilterExpression,
     filter_spec_to_expression,
 )
+from app.domain.scanning.fundamental_row_fields import GROWTH_RELIABILITY_FIELDS, PROMOTED_RATIO_FIELDS
 from app.infra.db.composite_rank import core_scored_first
 from app.infra.db.portability import lean_count
 from app.infra.query.sql_filter_compiler import (
@@ -138,6 +139,8 @@ _FIELD_BINDINGS = column_bindings({
     # Setup Engine (string)
     "se_pattern_primary": ("setup_engine", "pattern_primary"),
     "se_pivot_type": ("setup_engine", "pivot_type"),
+    # Fundamental ratios and growth reliability (details JSON only)
+    **{field: (field,) for field in PROMOTED_RATIO_FIELDS + GROWTH_RELIABILITY_FIELDS},
 }) | {
     "composite_score": SqlFieldBinding(
         column=ScanResult.composite_score,
