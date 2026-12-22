@@ -17,6 +17,7 @@ from app.domain.common.query import BooleanFilter, PageSpec, SortSpec
 from app.domain.relative_strength import BALANCED_RS_FORMULA_VERSION
 from app.domain.scanning.filter_expression_model import FilterExpression, QuerySpec
 from app.domain.scanning.fundamental_row_fields import FUNDAMENTAL_ROW_FIELDS
+from app.domain.scanning.technical_row_fields import TECHNICAL_ROW_FIELDS
 from app.domain.scanning.models import FilterOptions, ResultPage, ScanResultItemDomain
 from app.domain.scanning.ports import ScanResultRepository, ScanResultRsAudit
 from app.infra.db.composite_rank import composite_rank_order
@@ -1032,7 +1033,7 @@ def _map_row_to_domain(
         "week_52_low_distance": result.week_52_low_distance,
     }
 
-    for field in FUNDAMENTAL_ROW_FIELDS:
+    for field in FUNDAMENTAL_ROW_FIELDS + TECHNICAL_ROW_FIELDS:
         extended[field] = details.get(field)
 
     # Setup Engine fields (extracted from details JSON blob)

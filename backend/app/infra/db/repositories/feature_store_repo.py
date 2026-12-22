@@ -30,6 +30,7 @@ from app.domain.feature_store.ports import FeatureStoreRepository
 from app.domain.feature_store.quality import DQInputs
 from app.domain.scanning.filter_expression_model import FilterExpression, QuerySpec
 from app.domain.scanning.fundamental_row_fields import FUNDAMENTAL_ROW_FIELDS
+from app.domain.scanning.technical_row_fields import TECHNICAL_ROW_FIELDS
 from app.domain.scanning.models import FilterOptions, ResultPage, ScanResultItemDomain
 from app.infra.db.composite_rank import composite_rank_order
 from app.infra.db.models.feature_store import (
@@ -1122,7 +1123,7 @@ def _map_feature_to_scan_result(
         "week_52_low_distance": d.get("above_52w_low_pct"),
     }
 
-    for field in FUNDAMENTAL_ROW_FIELDS:
+    for field in FUNDAMENTAL_ROW_FIELDS + TECHNICAL_ROW_FIELDS:
         extended[field] = d.get(field)
 
     # Setup Engine fields (extracted from details JSON blob)

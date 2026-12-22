@@ -17,6 +17,7 @@ from pydantic import (
 )
 
 from ..domain.scanning.fundamental_row_fields import FUNDAMENTAL_ROW_FIELDS
+from ..domain.scanning.technical_row_fields import TECHNICAL_ROW_FIELDS
 from ..domain.scanning.models import (
     ScanResultItemDomain,
     ScanWarningCode,
@@ -332,6 +333,35 @@ class ScanResultItem(BaseModel):
     sales_growth_yy_reliable: Optional[bool] = None
     growth_quality: Optional[Dict[str, str]] = None
     fundamental_sources: Optional[Dict[str, Any]] = None
+    # Daily-bar technical indicators (app.analysis.technical_indicators)
+    sma_5_distance: Optional[float] = None
+    sma_10_distance: Optional[float] = None
+    sma_20_distance: Optional[float] = None
+    sma_50_distance: Optional[float] = None
+    sma_100_distance: Optional[float] = None
+    sma_200_distance: Optional[float] = None
+    sma_20_slope_20d: Optional[float] = None
+    sma_50_slope_20d: Optional[float] = None
+    sma_200_slope_20d: Optional[float] = None
+    ema_12_distance: Optional[float] = None
+    ema_26_distance: Optional[float] = None
+    rsi_14: Optional[float] = None
+    macd: Optional[float] = None
+    macd_signal: Optional[float] = None
+    macd_hist: Optional[float] = None
+    macd_hist_pct: Optional[float] = None
+    bb_percent_b: Optional[float] = None
+    bb_width_pct: Optional[float] = None
+    atr_14_pct: Optional[float] = None
+    adx_14: Optional[float] = None
+    plus_di_14: Optional[float] = None
+    minus_di_14: Optional[float] = None
+    obv_net_volume_20d_pct: Optional[float] = None
+    vwap_20_distance: Optional[float] = None
+    volume_ratio_20_50: Optional[float] = None
+    breakout_20d: Optional[bool] = None
+    breakout_55d: Optional[bool] = None
+    indicator_as_of: Optional[str] = None
 
     # Industry classifications
     ibd_industry_group: Optional[str] = None
@@ -497,7 +527,7 @@ class ScanResultItem(BaseModel):
             peg_ratio=ef.get("peg_ratio"),
             # EPS Rating
             eps_rating=ef.get("eps_rating"),
-            **{field: ef.get(field) for field in FUNDAMENTAL_ROW_FIELDS},
+            **{field: ef.get(field) for field in FUNDAMENTAL_ROW_FIELDS + TECHNICAL_ROW_FIELDS},
             # Industry classifications
             ibd_industry_group=ef.get("ibd_industry_group"),
             ibd_group_rank=ef.get("ibd_group_rank"),

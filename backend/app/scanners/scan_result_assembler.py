@@ -12,6 +12,7 @@ from app.analysis.patterns.config import (
     SetupEngineParameters,
 )
 from app.analysis.patterns.rs_line import RsLineLeadershipSnapshot
+from app.analysis.technical_indicators import compute_technical_indicators
 from app.domain.scanning.fundamental_row_fields import PROMOTED_RATIO_FIELDS
 from app.services.growth_cadence_service import GROWTH_QUALITY_FIELDS, QUALITY_OK
 from app.services.opportunity_state_service import (
@@ -156,6 +157,7 @@ class ScanResultAssembler:
         self._promote_quarterly_growth(result, request.stock_data)
         self._attach_growth_reliability(result, request.stock_data)
         self._promote_fundamentals(result, request)
+        self._attach_technical_indicators(result, request.stock_data)
         self._attach_average_dollar_volume(result, request)
         self._attach_opportunity_projection(result, request)
         return result
@@ -313,6 +315,21 @@ class ScanResultAssembler:
                 continue
             result[f"{field}_reliable"] = code == QUALITY_OK
             result.setdefault("growth_quality", {})[field] = code
+
+    @staticmethod
+    def _attach_technical_indicators(
+        result: dict[str, object], stock_data: StockData
+    ) -> None:
+        """Add the daily-bar indicator pack; a failure leaves the row without it."""
+        try:
+            indicators = compute_technical_indicators(stock_data.price_data)
+        except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+            logger.warning(
+                "Technical indicators skipped for %s: %s", stock_data.symbol, exc
+            )
+            return
+        for field, value in indicators.items():
+            result.setdefault(field, value)
 
     @staticmethod
     def _promote_fundamentals(

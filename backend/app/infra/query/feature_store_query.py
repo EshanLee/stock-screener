@@ -17,6 +17,7 @@ from app.domain.scanning.filter_expression_model import (
     filter_spec_to_expression,
 )
 from app.domain.scanning.fundamental_row_fields import GROWTH_RELIABILITY_FIELDS, PROMOTED_RATIO_FIELDS
+from app.domain.scanning.technical_row_fields import TECHNICAL_FILTER_FIELDS
 from app.infra.db.composite_rank import core_scored_first
 from app.infra.db.models.feature_store import (
     HOT_NUMERIC_FIELDS,
@@ -166,6 +167,8 @@ _FIELD_BINDINGS = column_bindings({
     "se_pivot_type": ("setup_engine", "pivot_type"),
     # Fundamental ratios and growth reliability (details JSON only)
     **{field: (field,) for field in PROMOTED_RATIO_FIELDS + GROWTH_RELIABILITY_FIELDS},
+    # Daily-bar technical indicators (details JSON only)
+    **{field: (field,) for field in TECHNICAL_FILTER_FIELDS},
 })
 
 _FILTER_FIELD_RESOLVER = SqlFilterFieldResolver(
